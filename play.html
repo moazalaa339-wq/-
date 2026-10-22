@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hawa Game</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ================= طبقة البناء (Build) ================= -->
+<div id="app">
+  <header id="bar">
+    <div class="brand"><span class="logo">𓂀</span><div><b>Hawa</b> Engine<small>v2.3 · بناء</small></div></div>
+
+    <nav class="tabs" id="secs">
+      <button data-sec="objects" class="on"><span>🏛</span>الكائنات</button>
+      <button data-sec="prog"><span>⚙</span>البرمجة</button>
+      <button data-sec="sobj"><span>🎮</span>الكائنات البرمجية</button>
+    </nav>
+
+    <div class="grow"></div>
+
+    <div class="seg">
+      <button id="bAuto" title="ملف تلقائي للذكاء الاصطناعي حسب القسم"><span data-ic="code"></span><i>تلقائي</i></button>
+      <button id="bSave" title="حفظ المشروع (Ctrl+S)"><span data-ic="save"></span><i>حفظ</i></button>
+      <button id="bLoad" title="تحميل مشروع"><span data-ic="load"></span><i>تحميل</i></button>
+    </div>
+    <div class="seg">
+      <button id="bConvert" title="تحويل المشروع إلى لعبة جاهزة للتوزيع (ZIP)"><span data-ic="export"></span><i>تحويل إلى لعبة</i></button>
+      <button id="bOpenGame" title="فتح صفحة اللعبة (أوفلاين / أونلاين)"><span data-ic="play"></span><i>فتح اللعبة</i></button>
+    </div>
+    <button id="bTest" class="go" title="تشغيل الاختبار (P للخروج)"><span data-ic="play"></span>اختبر</button>
+  </header>
+
+  <!-- شريط الأدوات الجانبي -->
+  <nav id="rail">
+    <div class="rail-group" id="tools">
+      <button data-tool="select" class="on" title="تحديد (Esc)"><span data-ic="cursor"></span></button>
+      <button data-tool="place" title="وضع كائن (N)"><span data-ic="plus"></span></button>
+      <button data-tool="delete" title="حذف بالضغط (Del)"><span data-ic="trash"></span></button>
+    </div>
+    <div class="rail-group">
+      <button id="bFly" title="وضع الطيران (V)"><span data-ic="fly"></span></button>
+      <button id="bRs" title="نقطة بدء أوفلاين: تتموضع فوق أي سطح صلب"><span data-ic="flag"></span></button>
+      <button id="bOnRs" title="نقطة بدء أونلاين (حد أقصى 3 لاعبين)"><span data-ic="users"></span><span class="snap-l" id="onRsN">0/3</span></button>
+      <button id="bSnap" title="خطوة الشبكة"><span data-ic="grid"></span><span class="snap-l">0.5</span></button>
+    </div>
+    <div class="rail-group bottom">
+      <button id="bPar" class="on" title="إظهار/إخفاء اللوحات"><span data-ic="panel"></span></button>
+    </div>
+  </nav>
+
+  <!-- لوحة الأقسام اليسرى -->
+  <aside id="dock">
+    <div class="dock-head"><span id="dockTitle">الكائنات</span></div>
+
+    <div id="catP">
+      <div class="search"><span data-ic="search"></span><input id="q" placeholder="ابحث عن كائن"></div>
+      <div id="grid"></div>
+    </div>
+
+    <div id="progP" hidden>
+      <div class="sub"><span>ملفات البرمجة</span><span id="pCount" class="mut">0</span></div>
+      <div class="row">
+        <button id="pNew" class="pri">＋ ملف جديد</button>
+        <button id="pUp">⬆ رفع</button>
+        <button id="pAuto" title="ملف تلقائي">⬇</button>
+      </div>
+      <div id="pList"></div>
+      <p class="hint">كل ملف يتفعّل بزر «تفعيل»: الأخضر = شغال في الاختبار، الأحمر = متوقف. الملف المفعّل بيشتغل مع اللعبة كلها من غير ما تحطه على كائن.</p>
+    </div>
+
+    <div id="sobjP" hidden>
+      <div class="sub"><span>كائنات برمجية</span><span id="sCount" class="mut">0</span></div>
+      <div class="row">
+        <button id="sNew" class="pri">＋ كائن جديد</button>
+        <button id="sUp">⬆ رفع</button>
+        <button id="sAuto" title="ملف تلقائي">⬇</button>
+      </div>
+      <div id="sList"></div>
+      <p class="hint">اضغط «وضع» ثم اضغط على الأرض: الكائن يتحط زي الشكل الحقيقي ومعاه بارامتراته في لوحة الخصائص. يدعم سكربتات المحرك الكبير (Game.defineParams / Game.onUpdate).</p>
+    </div>
+  </aside>
+
+  <!-- منطقة العرض -->
+  <main id="vp">
+    <canvas id="cv"></canvas>
+
+    <div id="modeChip" class="chip-top">🏗 بناء</div>
+
+    <div id="gz" hidden>
+      <div class="gz-row">
+        <div class="gseg">
+          <button data-g="move" class="on" title="نقل (W)"><span class="ico" data-ic="move"></span><i>نقل</i></button>
+          <button data-g="rotate" title="تدوير (E)"><span class="ico" data-ic="rotate"></span><i>تدوير</i></button>
+          <button data-g="scale" title="حجم (R)"><span class="ico" data-ic="scale"></span><i>حجم</i></button>
+        </div>
+        <div class="gseg">
+          <button id="gUp" data-a="up" title="طلوع: يرفعه خطوة الشبكة"><span class="ico" data-ic="up"></span><i>طلوع</i></button>
+          <button id="gDown" data-a="down" title="نزول: يهبط لحد أول سطح تحته"><span class="ico" data-ic="down"></span><i>نزول</i></button>
+          <button id="gFly" data-a="fly" title="طيران: 3 وحدات فوق السطح"><span class="ico" data-ic="fly"></span><i>طيران</i></button>
+          <button id="gVis" data-a="vis" title="إظهار/إخفاء في الاختبار (H)"><span class="ico" data-ic="eye"></span><i id="gVisT">إخفاء</i></button>
+        </div>
+        <div class="gseg">
+          <button id="gDup" title="نسخ (Ctrl+D)"><span class="ico" data-ic="copy"></span><i>نسخ</i></button>
+          <button id="gDel" class="red" title="حذف (Del)"><span class="ico" data-ic="trash"></span><i>حذف</i></button>
+          <button id="gCoord" title="إظهار/إخفاء الإحداثيات (مثل المحرك الكبير)"><span class="ico" data-ic="grid"></span><i>إحداثيات</i></button>
+        </div>
+      </div>
+      <div id="gzHint" class="gz-hint"></div>
+    </div>
+
+    <div id="coordPanel" class="coord-panel" hidden>
+      <div class="cp-row"><b>X</b><span id="cx">0.000</span></div>
+      <div class="cp-row"><b>Y</b><span id="cy">0.000</span></div>
+      <div class="cp-row"><b>Z</b><span id="cz">0.000</span></div>
+      <div class="cp-row mut" id="cName">—</div>
+    </div>
+    <div id="crosshair" hidden>+</div>
+
+    <div id="stat"></div>
+    <div id="tip"></div>
+  </main>
+
+  <!-- لوحة المشهد والخصائص اليمين -->
+  <aside id="side">
+    <div class="sub"><span>المشهد</span><span id="objCount" class="mut">0 كائن</span></div>
+    <div class="search"><span data-ic="search"></span><input id="hq" placeholder="ابحث في المشهد"></div>
+    <div id="hier"></div>
+    <div class="sub"><span>الخصائص</span></div>
+    <div id="ins"></div>
+  </aside>
+</div>
+
+<!-- ================= طبقة الاختبار (منفصلة تماماً) ================= -->
+<div id="play" hidden>
+  <div id="pvp"></div>
+  <div id="pTop">
+    <button id="pExit" class="stop"><span data-ic="stop"></span>خروج للبناء<kbd>P</kbd></button>
+    <button id="pRes"><span data-ic="reset"></span>إعادة<kbd>R</kbd></button>
+  </div>
+  <div id="pHud">
+    <div class="chip" id="pCoins">🪙 0</div>
+    <div class="chip msg" id="pMsg" hidden></div>
+  </div>
+  <div id="pPrompt" class="prompt" hidden></div>
+  <div id="pFps"></div>
+  <div id="pHelp"><kbd>W A S D</kbd>حركة<kbd>Space</kbd>قفز<kbd>Shift</kbd>جري<kbd>الماوس</kbd>كاميرا<kbd>F</kbd>تفاعل<kbd>R</kbd>إعادة<kbd>B</kbd>مايك</div>
+  <button type="button" id="pMic" title="تفعيل/إيقاف المايك (B)">
+    <span class="mic-ico" aria-hidden="true">
+      <svg class="r" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/><line x1="4" y1="4" x2="20" y2="20"/></svg>
+      <svg class="g" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+    </span>
+    <kbd>B</kbd>
+    <span class="mic-lbl">مايك</span>
+  </button>
+</div>
+
+<!-- ================= محرر الملفات ================= -->
+<div id="ed" hidden>
+  <div class="box">
+    <div class="eh">
+      <span id="edKind" class="tag">ملف برمجة</span>
+      <input id="edName" placeholder="اسم الملف">
+      <span class="grow"></span>
+      <button id="edS" class="pri"><span data-ic="save"></span>حفظ</button>
+      <button id="edD" class="red" title="حذف"><span data-ic="trash"></span></button>
+      <button id="edX" title="إغلاق">✕</button>
+    </div>
+    <textarea id="edT" spellcheck="false"></textarea>
+  </div>
+</div>
+<input type="file" id="fl" accept=".json,.js,.txt" multiple hidden>
+
+<script>window.HAWA_PLAY_ONLY = true;</script>
+<script src="game-data.js"></script>
+<script src="three.min.js"></script>
+<script src="peerjs.min.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>
