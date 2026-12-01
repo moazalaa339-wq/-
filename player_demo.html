@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<script charset="utf-8" src="hawa-web-local.js"></script>
+<link rel="manifest" href="manifest.json">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>شخصية لاعب محرك هوا — تجربة حية</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@700;900&display=swap');
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#09070d;color:#f4efe4;font-family:Cairo,Tahoma,sans-serif;overflow:hidden}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #ui{position:fixed;z-index:5;top:12px;right:12px;left:12px;max-width:420px;margin-inline-start:auto;
+    background:rgba(12,10,20,.9);border:1px solid rgba(127,240,220,.35);border-radius:14px;padding:12px 14px;
+    backdrop-filter:blur(12px)}
+  h1{font-size:15px;font-weight:900;color:#7ff0dc;margin-bottom:8px}
+  .row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+  button{border:1.5px solid rgba(127,240,220,.4);background:rgba(20,16,32,.9);color:#e8e0f0;
+    font:800 12px Cairo,Tahoma,sans-serif;padding:8px 12px;border-radius:10px;cursor:pointer}
+  button:hover{border-color:#7ff0dc}
+  button.on{background:linear-gradient(135deg,#2de2c4,#0d9488);color:#042f2e}
+  #status{font-size:12px;color:#94a3b8;line-height:1.5}
+  #status.ok{color:#86efac}#status.err{color:#fca5a5}
+  code{color:#fde68a;font-size:11px}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="ui">
+  <h1>🧍 شخصية لاعب المحرك — تعمل الآن</h1>
+  <div class="row">
+    <button type="button" class="on" data-c="0">بدلة زرقاء</button>
+    <button type="button" data-c="1">أخضر</button>
+    <button type="button" data-c="2">بني</button>
+    <button type="button" data-c="3">بنفسجي</button>
+  </div>
+  <div class="row">
+    <button type="button" id="btnClone">＋ انسخ شخصية ثانية</button>
+    <button type="button" id="btnClear">مسح النسخ</button>
+  </div>
+  <div id="status">جاري التحميل…</div>
+  <div style="margin-top:8px;font-size:11px;opacity:.85;line-height:1.55">
+    الكود:<br>
+    <code>const rig = HawaPlayerCharacter.make({ jacket:'#1a5c4a' });</code><br>
+    <code>scene.add(rig.root);</code>
+  </div>
+</div>
+<script src="three.min.js"></script>
+<script src="player-preview.js"></script>
+<script src="hawa_player_character_object.js"></script>
+<script>
+(function(){
+  var st = document.getElementById('status');
+  function ok(t){ st.className='ok'; st.textContent=t; }
+  function err(t){ st.className='err'; st.textContent=t; }
+
+  if (!window.THREE) { err('✗ three.min.js مش موجود جنب الملف'); return; }
+  if (!window.HawaPlayerPreview) { err('✗ player-preview.js مش محمّل'); return; }
+  if (!window.HawaPlayerCharacter) { err('✗ hawa_player_character_object.js مش محمّل'); return; }
+
+  var T = THREE;
+  var cv = document.getElementById('cv');
+  var renderer = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1, 2));
+  renderer.setClearColor(0x09070d, 1);
+  var scene = new T.Scene();
+  var camera = new T.PerspectiveCamera(28, 1, 0.05, 40);
+  camera.position.set(0, 1.55, 4.2);
+  camera.lookAt(0, 0.95, 0);
+  scene.add(new T.AmbientLight(0xb8b0c8, 0.6));
+  var key = new T.DirectionalLight(0xffe8c0, 1.15); key.position.set(2.2, 4.5, 3); scene.add(key);
+  var fill = new T.DirectionalLight(0x7ff0dc, 0.35); fill.position.set(-2.5, 1.5, -1); scene.add(fill);
+
+  var COLORS = [
+    { jacket:'#34415e', pants:'#2a3348', tie:'#c0392b', shirt:'#f1f1ee', hair:'#2b1c12' },
+    { jacket:'#1a5c4a', pants:'#163d34', tie:'#2de2c4', shirt:'#e8fff8', hair:'#1f1a14' },
+    { jacket:'#5c2a1a', pants:'#3d1e14', tie:'#ffbe3d', shirt:'#fff5e8', hair:'#3a2616' },
+    { jacket:'#3b1f4a', pants:'#2a1636', tie:'#e879f9', shirt:'#faf5ff', hair:'#2c2018' }
+  ];
+
+  var main = null;
+  var clones = [];
+
+  function spawn(cfg, x) {
+    var rig = HawaPlayerCharacter.make(Object.assign({}, HawaPlayerCharacter.PLAYER_DEF, cfg));
+    rig.root.position.set(x || 0, 0, 0);
+    scene.add(rig.root);
+    return rig;
+  }
+
+  function setMain(ci) {
+    if (main) scene.remove(main.root);
+    main = spawn(COLORS[ci|0], 0);
+    ok('✔ الشخصية شغّالة — HawaPlayerCharacter.make() نجح');
+  }
+
+  document.querySelectorAll('[data-c]').forEach(function(b){
+    b.onclick = function(){
+      document.querySelectorAll('[data-c]').forEach(function(x){ x.classList.remove('on'); });
+      b.classList.add('on');
+      setMain(+b.getAttribute('data-c'));
+    };
+  });
+  document.getElementById('btnClone').onclick = function(){
+    var i = clones.length;
+    if (i >= 4) { ok('حد أقصى 4 نسخ'); return; }
+    var c = spawn(COLORS[(i+1)%COLORS.length], 1.1 * (i+1));
+    clones.push(c);
+    ok('✔ نسخة رقم ' + (i+1) + ' — نفس ريج اللاعب');
+  };
+  document.getElementById('btnClear').onclick = function(){
+    clones.forEach(function(c){ scene.remove(c.root); });
+    clones = [];
+    ok('تم مسح النسخ');
+  };
+
+  function resize(){
+    var w = innerWidth, h = innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w/h; camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize); resize();
+
+  var t0 = performance.now();
+  function tick(now){
+    var t = (now - t0)/1000;
+    function anim(rig, i){
+      if (!rig) return;
+      var st = rig.st || (rig.st = { t: 0 });
+      st.t = t + i;
+      if (rig.chest) rig.chest.position.y = 0.02 * Math.sin(st.t * 1.6);
+      if (rig.head) {
+        rig.head.rotation.y = Math.sin(st.t * 0.35) * 0.08;
+        rig.head.rotation.x = Math.sin(st.t * 0.55) * 0.03;
+      }
+      if (rig.AL && rig.AL.sh) rig.AL.sh.rotation.z = 0.08 + Math.sin(st.t * 1.1) * 0.03;
+      if (rig.AR && rig.AR.sh) rig.AR.sh.rotation.z = -0.08 - Math.sin(st.t * 1.1 + 1) * 0.03;
+    }
+    anim(main, 0);
+    clones.forEach(function(c,i){ anim(c, i+1); });
+    camera.position.x = Math.sin(t * 0.15) * 0.25;
+    renderer.render(scene, camera);
+    requestAnimationFrame(tick);
+  }
+  setMain(0);
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

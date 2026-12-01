@@ -13,5 +13,7 @@
   "hairStyle": "short",
   "beard": false,
   "glasses": false,
-  "headScale": 1.0
+  "headScale": 1.0,
+  "rounded": false,
+  "proportions": "man"
 }
