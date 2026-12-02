@@ -34,9 +34,26 @@ function init() {
 
   autoUpdater.autoDownload = false;          // اللاعب هو اللي يقرر
   autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.logger = console;
+  // سجل التحديث في ملف على جهاز اللاعب (مكان البيانات): updater.log
+  const logFile = path.join(app.getPath('userData'), 'updater.log');
+  const fileLog = (...a) => {
+    try {
+      const line = new Date().toISOString() + ' ' + a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ') + '\n';
+      fs.appendFileSync(logFile, line);
+    } catch (_) {}
+  };
+  fileLog('--- بدء الفحص | الإصدار الحالي:', app.getVersion(), '| feed:', cfg || 'من إعدادات البناء');
+  autoUpdater.logger = {
+    info: (...a) => fileLog('[info]', ...a),
+    warn: (...a) => fileLog('[warn]', ...a),
+    error: (...a) => fileLog('[error]', ...a),
+    debug: () => {},
+  };
+  autoUpdater.on('checking-for-update', () => fileLog('checking for update'));
+  autoUpdater.on('update-not-available', (i) => fileLog('no update. latest =', i && i.version));
+  autoUpdater.on('download-progress', (p) => fileLog('downloading', Math.round(p.percent) + '%'));
 
-  autoUpdater.on('error', (e) => console.warn('[updater] خطأ:', e && e.message));
+  autoUpdater.on('error', (e) => { console.warn('[updater] خطأ:', e && e.message); fileLog('[error event]', e && e.message); });
 
   autoUpdater.on('update-available', async (info) => {
     if (busy) return;
