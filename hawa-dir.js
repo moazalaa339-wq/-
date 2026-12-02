@@ -164,7 +164,7 @@
       description: (gameMeta && gameMeta.description) || (gameData && gameData.description) || '',
       thumbnail: (gameMeta && gameMeta.thumbnail) || (gameData && typeof gameData.thumbnail === 'string' && gameData.thumbnail.indexOf('data:image') === 0 ? gameData.thumbnail : '') || '',
       authorName: (gameMeta && gameMeta.authorName) || (gameData && gameData.authorName) || '',
-      progressEnabled: !!(gameData ? (typeof gameData.progressEnabled === 'boolean' ? gameData.progressEnabled : (gameData.progressScripts && gameData.progressScripts.length)) : (gameMeta && gameMeta.progressEnabled)),
+      progressEnabled: !!((gameMeta && gameMeta.progressEnabled) || (gameData && (gameData.progressEnabled || (gameData.progressScripts && gameData.progressScripts.length)))),
       updatedAt: Date.now()
     }, null, 2));
     return { ok: true, path: base, net: net, name: gname };

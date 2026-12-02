@@ -28,7 +28,7 @@
 
   const D2R = Math.PI / 180, R2D = 180 / Math.PI;
   const MIN_LEN = 10;
-  const PLAYER_FILE = 'official_character-hawa_player_original_sobj.js';
+  const PLAYER_FILE = 'official_character/hawa_player_original_sobj.js';
   // مؤثرات بصرية تتعمل من العدم جوه Hawa Video (مش بتروح لمشروع البناء)
   const FX = {
     glow:   { n: 'توهج (كرة نابضة)', i: '✨', c: '#fde68a' },

@@ -1,8 +1,6 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script charset="utf-8" src="hawa-web-local.js"></script>
-<link rel="manifest" href="manifest.json">
   <meta charset="UTF-8" />
   <title>مشاريع محرك هوا</title>
   <style>
@@ -310,8 +308,8 @@
   document.getElementById('btn-create').onclick = function () {
     document.getElementById('err').textContent = '';
     document.getElementById('proj-name').value = '';
-    document.getElementById('proj-dir').value = window.__hawaWebLocal ? 'تخزين المتصفح (تلقائي)' : '';
-    pickedDir = window.__hawaWebLocal ? 'local' : '';
+    document.getElementById('proj-dir').value = '';
+    pickedDir = '';
     modal.classList.add('show');
   };
   document.getElementById('btn-cancel').onclick = function () { modal.classList.remove('show'); };

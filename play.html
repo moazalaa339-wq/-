@@ -1,8 +1,6 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script charset="utf-8" src="hawa-web-local.js"></script>
-<link rel="manifest" href="manifest.json">
 <meta charset="utf-8">
 <script>
 // أول سطر: وضع لعب فقط — يمنع رسم واجهة البناء نهائيًا
@@ -122,7 +120,6 @@ body.hawa-play-ready #hawaBootLoad{opacity:0;pointer-events:none;transition:opac
 #playHome:hover{box-shadow:0 0 0 1px #ffbe3d,0 0 22px rgba(255,190,61,.35);color:#fff}
 </style>
 <script src="hawa-fx.js"></script>
-<link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0b0912">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -433,10 +430,10 @@ body.hawa-play-ready #hawaBootLoad{opacity:0;pointer-events:none;transition:opac
 <script src="peerjs.min.js"></script>
 <script src="player-preview.js"></script>
 <script src="play-runtime.js"></script>
-<script src="hawa-perf-core-frames.js"></script>
-<script src="hawa-perf-core-play.js"></script>
-<script src="hawa-perf-core-cull.js"></script>
-<script src="hawa-perf-hawa-perf.js"></script>
+<script src="hawa-perf/core-frames.js"></script>
+<script src="hawa-perf/core-play.js"></script>
+<script src="hawa-perf/core-cull.js"></script>
+<script src="hawa-perf/hawa-perf.js"></script>
 <script>window.HAWA_PLAY_ONLY=true;</script>
 <script src="hawa-net-config.js"></script>
 <script src="hawa-joints.js"></script>

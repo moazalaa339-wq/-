@@ -2294,7 +2294,7 @@ function refreshOfficialPlayers() {
 }
 (function loadOfficialPlayerCode() {
   if (typeof fetch !== 'function') return;
-  fetch('official_character-hawa_player_original_sobj.js', { cache: 'no-store' })
+  fetch('official_character/hawa_player_original_sobj.js', { cache: 'no-store' })
     .then(r => (r.ok ? r.text() : ''))
     .then(code => { if (code) { OFFICIAL_PLAYER_CODE = code; refreshOfficialPlayers(); } })
     .catch(() => {});
@@ -2371,7 +2371,7 @@ function recolor(o) {
   m.traverse(x => { if (x.isMesh) x.userData.base = mat(o.color, o.type); if (x.isLight) x.color.set(o.color); });
   look(o);
 }
-function reg(o) { S.objs.push(o); OBJ.set(o.id, o); fillDefaults(o); mk(o); if (o.type === 'sobj') refreshPreview(o); else look(o); S.dirty = 1; return o; }
+function reg(o) { if (o && o.name != null) o.name = uniqueSceneName(o.name, o.id); S.objs.push(o); OBJ.set(o.id, o); fillDefaults(o); mk(o); if (o.type === 'sobj') refreshPreview(o); else look(o); S.dirty = 1; return o; }
 /* ===== عدد ديناميكي =====
    بارامتر عدد: { key:'photoCount', type:'number', count:true, value:2, min:0, max:8 }
    بارامترات الواحد: { key:'photo', type:'media', accept:'image', each:'photoCount', label:'صورة {i}', eachValues:['a.png','b.png'] }
@@ -2718,6 +2718,13 @@ function copyNameFor(name) {
     if (m) { const n = parseInt(toLatin(m[1]), 10); if (n > max) max = n; }
   }
   return base + ' ' + (max + 1);
+}
+function uniqueSceneName(name, exceptId) {
+  // v281: مفيش كائنين بنفس الاسم في المشهد — لو الاسم مستخدم بنضيف رقم (زي النسخ)
+  const raw = String(name || '').trim() || 'كائن';
+  const taken = (S.objs || []).some(x => x && x.id !== exceptId && String(x.name || '').trim() === raw);
+  if (!taken) return raw;
+  return copyNameFor(raw);
 }
 function dup() {
   const ids = selIds(); if (!ids.length) return;
@@ -5218,8 +5225,6 @@ function openBuildSettings() {
       </div>
     </div>`;
     document.body.appendChild(ov);
-    // v278: نسخة المتصفح بتضيف صفوف (الدراع/التقدم/VBC) — الدالة دي موجودة في الطبقة بتاعة المتصفح بس
-    try { if (typeof window.HawaTrialSettings === 'function') window.HawaTrialSettings(ov); } catch (_) {}
     ov.addEventListener('click', e => { if (e.target === ov) closeBuildSettings(); });
     const panel = ov.querySelector('#buildSetPanel');
     if (panel) panel.addEventListener('click', e => e.stopPropagation());
@@ -6241,8 +6246,8 @@ async function convertToGameImpl() {
       ['three.min.js', 'three.min.js'], ['engine.js', 'engine.js'], ['style.css', 'style.css'],
       ['play.html', 'play'], ['index.html', 'play'], ['game.html', 'game'],
       ['peerjs.min.js', 'peerjs.min.js'], ['jszip.min.js', 'jszip.min.js'], ['play-runtime.js', 'play-runtime.js'],
-      ['player-preview.js', 'player-preview.js'], ['hawa-perf-core-frames.js', 'hawa-perf-core-frames.js'],
-      ['hawa-perf-core-play.js', 'hawa-perf-core-play.js'], ['hawa-perf-hawa-perf.js', 'hawa-perf-hawa-perf.js']
+      ['player-preview.js', 'player-preview.js'], ['hawa-perf/core-frames.js', 'hawa-perf/core-frames.js'],
+      ['hawa-perf/core-play.js', 'hawa-perf/core-play.js'], ['hawa-perf/hawa-perf.js', 'hawa-perf/hawa-perf.js']
     ];
     // ملفات واجهة مهمة (أيقونة فوق شمال + ثيم) — لو ناقصة متوقفش البيلد، بس نحاول نضمّها
     const optional = [
@@ -10048,7 +10053,7 @@ $('#ins').addEventListener('input', e => {
   else if (k === 'pos' || k === 'rot' || k === 'scl') { const v = parseFloat(t.value); if (!isNaN(v)) { o[k][+t.dataset.i] = v; tf(o); selHelper(); } }
   else if (k === 'color') { o.color = t.value; recolor(o); }
   else if (k === 'solid') o.solid = t.checked;
-  else if (k === 'name') { o.name = t.value; hier(); }
+  else if (k === 'name') { o.name = uniqueSceneName(t.value, o.id); t.value = o.name; hier(); }
   chg();
 });
 /* نسخ/لصق الإحداثيات (الموضع · الدوران · الحجم):
@@ -17571,7 +17576,7 @@ function micNote() {
 const AI_FIRST_LINE_TEXT = '⚠ أول قاعدة: اصنع البرمجة بإبداعك الخاص، ولا تستخدم أي قالب أو كود من هذا الملف كنسخة جاهزة، لأن الملف ده توجيهات وأمثلة للشرح بس. ولأي شيء له علاقة بالشخصية أو بمجسم أو وحش: لازم تكون مفاصله ملتحمة بنفس أسلوب المحرك (مفاصل حقيقية من الهيكل الرسمي والقطع مربوطة بها، والحركة بتمشي معاها)، ومقاسات الهيكل من جدول RIG_MEASUREMENTS وليس تخمين.';
 const AI_SEARCH_RULE_TEXT = '⚠ قاعدة إلزامية ثانية — ابحث قبل ما تكتب: قبل ما تكتب أي كود، ابحث في كل ملفات التلقائي والمراجع الموجودة (الأنيميشنات، الشخصيات، الكاميرات، الأمثلة في fixed_scripts وofficial_character) عن الموجود فعلاً، واختار منه ما يناسب الطلب من حيث نوع الكاميرا (2D أو 3D) وحجم الشخصية وطريقة الحركة، وادمجه بإبداعك بدل ما تبني من الصفر. مثال: لعبة 2D بكاميرا 2D ← استخدم ملف أنيميشن لاعب مناسب لـ 2D ولنفس الكاميرا، ومتحوّلوش لـ 3D. الموجود مدعوم والمطلوب يكون متوافق معاه. لو الملفات المرجعية مش موجودة في سياقك، قول ده صراحة واطلبها قبل ما تخمّن.';
 const CORE_RULES_TEXT = `القواعد الإلزامية للشخصيات (من المحرك نفسه — بتتطبق على كل تلقائي):
-1) الشخصية الرسمية: official_character-hawa_player_original_sobj.js، والكود الكامل مرفق في آخر التلقائي. أي شخصية (لاعب، NPC، وحش) تتبني منه بالنسخ. ممنوع كتابة هيكل جسم من الصفر.
+1) الشخصية الرسمية: official_character/hawa_player_original_sobj.js، والكود الكامل مرفق في آخر التلقائي. أي شخصية (لاعب، NPC، وحش) تتبني منه بالنسخ. ممنوع كتابة هيكل جسم من الصفر.
 2) المفاصل الرسمية: rArm=AR.sh، rForearm=AR.el، rWrist=AR.wr، rLeg=R.hip، rShin=R.knee، rFoot=R.ankle، وبنفس الشكل lArm / lForearm / lWrist / lLeg / lShin / lFoot، و spine / chest / pelvis / neck / head.
 3) الحركة: بتتم بـ animRig أو بحركة اللاعب الأصلية. ممنوع setJoint لكل الجسم كل فريم، وممنوع الوضعيات الثابتة.
 4) الهيئة: مسموح تغيّر الشكل الفعلي (لبس، بنطلون، كوتش، دقن، شعر، جسم، وحش) بإخفاء الأجزاء الأصلية (visible=false) وإضافة أجزاء جديدة مربوطة بالمفاصل. مش مجرد ألوان وإكسسوارات.
@@ -17649,7 +17654,7 @@ head (إطار الراس):
 - الدقن/اللحية: y من -0.03 لـ 0.04 تقريباً، عرض 0.15 عند الدقن، سمك 0.02–0.03 فوق سطح الوش (z≈سطح(y)+0.025)
 - الأذن: x=±0.184، y=0.10، z≈-0.005
 - الشعر: قمته عند y≈0.35، وطبقته الخلفية عند z≈-0.165. الشعر فوق الجمجمة (خارجها) مش جواها.
-- المرجع الرسمي للشنب والدقن: official_character-hawa_player_original_sobj.js (دالة الراس، سطر P.beard).
+- المرجع الرسمي للشنب والدقن: official_character/hawa_player_original_sobj.js (دالة الراس، سطر P.beard).
 
 القواعد:
 1) الشنب والدقن = أشكال مستطيلة مستديرة الحواف مثبتة على سطح الوش بالمعادلة فوق. ممنوع كورة أو كرة كبيرة في نص الراس، ده فشل.
@@ -17884,7 +17889,7 @@ function coordBlock() {
         const curPhone = (typeof isMobileDevice === 'function') ? !!isMobileDevice() : false;
         const pcTxt = await loadAutoCtx('AUTO_PC_' + kind + sync + '.txt');
         const phTxt = await loadAutoCtx('AUTO_PHONE_' + kind + sync + '.txt');
-        const official = await loadAutoCtx('official_character-hawa_player_original_sobj.js');
+        const official = await loadAutoCtx('official_character/hawa_player_original_sobj.js');
         const other = curPhone ? ['PC', pcTxt] : ['PHONE', phTxt];
         const cur = curPhone ? ['PHONE', phTxt] : ['PC', pcTxt];
         ctx = '=== دليل ' + other[0] + ' ===\n' + (other[1] || '(الملف مش متاح)') + '\n\n'
