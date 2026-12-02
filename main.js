@@ -848,7 +848,7 @@ function closeAllExcept(keep) {
 /** شارة أيقونة شريط المهام حسب وضع الصفحة (ويندوز) */
 function overlayIconPath(kind) {
   try {
-    return path.join(__dirname, 'overlays', kind + '.png');
+    return path.join(__dirname, 'overlay-' + kind + '.png');
   } catch (_) {
     return '';
   }
@@ -3026,7 +3026,7 @@ async function start() {
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMS.has(permission));
 
   if (typeof registerIpc !== 'function') {
-    dialog.showErrorBox('Hawa Engine', 'ملف electron/main.js ناقص (registerIpc).');
+    dialog.showErrorBox('Hawa Engine', 'ملف main.js ناقص (registerIpc).');
     app.exit(1);
     return;
   }

@@ -1,16 +1,16 @@
 {
   "name": "hawa-engine",
   "productName": "HawaEngine",
-  "version": "2.89.2",
+  "version": "2.89.3",
   "description": "Hawa Engine - محرك ألعاب مصري",
-  "main": "electron/main.js",
+  "main": "main.js",
   "private": true,
   "author": "Hawa",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win --publish never",
-    "release": "node scripts/set-publish.js && electron-builder --win --publish always"
+    "release": "node set-publish.js && electron-builder --win --publish always"
   },
   "devDependencies": {
     "electron": "28.3.3",
@@ -26,7 +26,6 @@
       "output": "release"
     },
     "files": [
-      "electron/**/*",
       "**/*",
       "!release/**",
       "!dist/**",
@@ -36,7 +35,6 @@
       "!hawa_data/**",
       "!node_modules/**",
       "!.github/**",
-      "!scripts/**",
       "!تحميل متطلبات الكامله/**",
       "!**/*.map"
     ],
