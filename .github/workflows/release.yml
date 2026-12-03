@@ -20,7 +20,6 @@ jobs:
         with:
           node-version: 20
 
-      # نفس خطوات build.bat بالظبط (مش bash) — عشان الموديلات والتحقق يشتغلوا زي عندك على الجهاز
       - name: Download hand-tracking models (MediaPipe)
         run: node get-hand-models.js
 
@@ -59,12 +58,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Locate preinstalled Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          test -d "$SDK" || { echo "Android SDK مش موجود في $SDK"; exit 1; }
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "Android SDK: $SDK"
 
       - name: Install Android SDK packages
         run: |
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKM" ]; then SDKM="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"; fi
           if [ ! -x "$SDKM" ]; then SDKM="$(command -v sdkmanager || true)"; fi
           if [ -z "$SDKM" ]; then echo "sdkmanager مش لاقيه — ANDROID_HOME=$ANDROID_HOME"; exit 1; fi
           yes | "$SDKM" --licenses > /dev/null || true
@@ -107,7 +111,6 @@ jobs:
           test -f dist-android/HawaEngine-debug.apk || { echo "APK مش موجود"; exit 1; }
           VER=$(node -p "require('./package.json').version")
           cp dist-android/HawaEngine-debug.apk "dist-android/HawaEngine-$VER.apk"
-          # الـ Windows job ممكن يعمل الإصدار في نفس اللحظة، فلو الإنشاء فشل بنتأكد إنه اتعمل قبل كده
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Hawa Engine $GITHUB_REF_NAME" || gh release view "$GITHUB_REF_NAME" >/dev/null
           gh release upload "$GITHUB_REF_NAME" "dist-android/HawaEngine-$VER.apk" --clobber
 
