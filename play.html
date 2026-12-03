@@ -161,6 +161,17 @@ body.hawa-play-ready #hawaBootLoad{opacity:0;pointer-events:none;transition:opac
           return;
         }
       } catch(e){}
+      // موبايل: صفحة اللعب شغالة لوحدها (مفيش أب) → نكتب مباشرة في فولدر اللعبة زي game.html
+      try {
+        var tgt = (window.HawaDeviceFS && HawaDeviceFS.libTargetFromStorage) ? HawaDeviceFS.libTargetFromStorage() : null;
+        if (tgt && HawaDeviceFS.saveProgressToGame) {
+          var fnP = auto ? '__auto__.json' : String(name || 'progress');
+          HawaDeviceFS.saveProgressToGame(tgt.uri, tgt.net, tgt.gname, data, fnP)
+            .then(function(wr){ resolve({ ok: !!(wr && wr.ok !== false), name: fnP, path: (wr && wr.path) || fnP }); })
+            .catch(function(e){ resolve({ ok:false, error: String((e && e.message) || e) }); });
+          return;
+        }
+      } catch(e){}
       resolve({ok:false});
     });
   };
@@ -179,13 +190,14 @@ body.hawa-play-ready #hawaBootLoad{opacity:0;pointer-events:none;transition:opac
   };
 })();
 </script>
+<script src="version.js"></script><script>document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('[data-hawa-ver]').forEach(function(e){e.textContent=window.HAWA_VERSION||''});});</script>
 </head>
 <body>
 
 <!-- ================= طبقة البناء (Build) ================= -->
 <div id="app">
   <header id="bar">
-    <div class="brand"><span class="logo"><img src="logo.png" alt="Hawa"></span><div><b>Hawa</b> Engine<small>v2.82 · بناء</small></div></div>
+    <div class="brand"><span class="logo"><img src="logo.png" alt="Hawa"></span><div><b>Hawa</b> Engine<small>v<span data-hawa-ver></span> · بناء</small></div></div>
 
     <nav class="tabs" id="secs">
       <button data-sec="objects" class="on"><span data-ic="objects"></span>الكائنات</button>
@@ -437,6 +449,7 @@ body.hawa-play-ready #hawaBootLoad{opacity:0;pointer-events:none;transition:opac
 <script>window.HAWA_PLAY_ONLY=true;</script>
 <script src="hawa-net-config.js"></script>
 <script src="hawa-joints.js"></script>
+<script src="hawa-dir.js"></script>
 <script src="engine.js"></script>
 <script src="hawa-vr-bridge.js"></script>
 <script src="vr-shapes.js"></script>

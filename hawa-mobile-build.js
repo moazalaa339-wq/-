@@ -125,6 +125,31 @@
     g.addEventListener('dblclick', function () { body.style.removeProperty('--mb-sheet-h'); lsSet(KEY.sheet, ''); });
   }
 
+  /* ---------- زر الأدوات في وضع الفيديو: بيفتح لوحة الأقسام (الكائنات / الحركات / ملفاتي / الجو) ---------- */
+  function videoSheetOpen() { return body.classList.contains('sheet-dock'); }
+  function setVideoSheet(on) {
+    body.classList.remove('sheet-side', 'sheet-more');
+    body.classList.toggle('sheet-dock', !!on);
+    var b = $('#mbVidTools');
+    if (b) { b.classList.toggle('on', !!on); b.setAttribute('aria-expanded', on ? 'true' : 'false'); }
+    try { window.dispatchEvent(new Event('resize')); } catch (_) {}
+  }
+  function mountVidTools() {
+    var stack = $('#hvArrowStack');
+    if (!stack || $('#mbVidTools')) return;
+    var b = doc.createElement('button');
+    b.type = 'button'; b.id = 'mbVidTools'; b.className = 'hv-cam-arrow';
+    b.title = 'الأدوات: الكائنات / الحركات / ملفاتي / الجو';
+    b.setAttribute('aria-label', 'فتح لوحة الأدوات والأقسام');
+    b.setAttribute('aria-expanded', 'false');
+    b.textContent = '🧰';
+    b.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      setVideoSheet(!videoSheetOpen());
+    });
+    stack.appendChild(b);
+  }
+
   /* ---------- أي نافذة مفتوحة؟ (حوارات / محرر / ملفاتي / تخزين ...) ---------- */
   var WIN_SEL = ['#hawaDialog', '#ed', '#storageModal', '#myFilesModal', '#spawnsModal', '#testChoice', '#testProgressGate',
                  '#paramPanel', '#convOv', '#padGate', '.hawa-modal'];
@@ -154,7 +179,7 @@
   new MutationObserver(function (ml) {
     for (var i = 0; i < ml.length; i++) {
       var tg = ml[i].target;
-      if (tg && tg.closest && tg.closest('#mTouch,#cv,#gz,#tip,#mPlaceConfirm,#dock,#side,#hier,#ins,#grid,#pList,#sList')) continue;
+      if (tg && tg.closest && tg.closest('#mTouch,#cv,#gz,#tip,#mPlaceConfirm,#dock,#side,#hier,#ins,#grid,#pList,#sList,#hvStage,#hvTL,#videoP')) continue;
       schedWin(); return;
     }
   }).observe(body, { attributes: true, subtree: true, attributeFilter: ['hidden', 'class', 'style'] });
@@ -165,7 +190,7 @@
   doc.addEventListener('pointerdown', function (e) {
     pdWin = anyWinNow();
     var tg = e.target;
-    if (tg && tg.closest && tg.closest('[data-m-close],#mOverlay,#mMore,.mb-grab')) legitAt = Date.now();
+    if (tg && tg.closest && tg.closest('[data-m-close],#mOverlay,#mMore,.mb-grab,#mbVidTools')) legitAt = Date.now();
   }, true);
   doc.addEventListener('click', function (e) {
     if (pdWin && !anyWinNow() && !(Date.now() - legitAt < 1000)) {
@@ -197,6 +222,7 @@
     if (saved >= 150) body.style.setProperty('--mb-sheet-h', saved + 'px');
     mountGzPos(); mountRailToggle(); mountFocus();
     mountGrab($('#dock')); mountGrab($('#side'));
+    mountVidTools();
   }
   boot();
   // الكلاس is-mobile بيتحط من المحرك بعد ما الصفحة تجهز؛ نراقبه

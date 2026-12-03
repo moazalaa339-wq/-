@@ -106,17 +106,17 @@ const HawaNet = (() => {
     const t = (err && (err.type || err.message || err)) || '';
     const s = String(t);
     if (/unavailable-id|id.*taken|is taken/i.test(s)) return 'الكود مستخدم — جرّب تاني';
-    if (/network|websocket|server-error|socket/i.test(s)) return 'فشل الاتصال بسيرفر PeerJS — الإنترنت أو السيرفر السحابي مش مستقر، جرّب تاني أو استخدم «تبادل الأكواد»';
+    if (/network|websocket|server-error|socket/i.test(s)) return 'فشل الاتصال بسيرفر أونلاين — الإنترنت أو السيرفر السحابي مش مستقر، جرّب تاني أو استخدم «تبادل الأكواد»';
     if (/peer-unavailable/i.test(s)) return 'المضيف مش موجود — تأكد من الكود وإن الرووم لسه مفتوحة';
     if (/ssl/i.test(s)) return 'مشكلة SSL مع سيرفر Peer — افتح من http عبر START_SERVER';
-    if (/timeout/i.test(s)) return 'انتهى الوقت — سيرفر PeerJS بطيء أو الإنترنت ضعيف';
-    return s || 'خطأ PeerJS غير معروف';
+    if (/timeout/i.test(s)) return 'انتهى الوقت — سيرفر أونلاين بطيء أو الإنترنت ضعيف';
+    return s || 'خطأ أونلاين غير معروف';
   }
 
   function openPeer(id) {
     return new Promise((res, rej) => {
       if (typeof Peer === 'undefined') {
-        rej(new Error('PeerJS غير محمّل — تأكد إن peerjs.min.js موجود'));
+        rej(new Error('أونلاين غير محمّل — تأكد إن peerjs.min.js موجود'));
         return;
       }
       let done = false;
@@ -163,7 +163,7 @@ const HawaNet = (() => {
   }
 
   async function createHost({ roomName, gameName, onPeerJoin, onPeerLeave, onMessage }) {
-    if (typeof Peer === 'undefined') throw new Error('PeerJS غير محمّل');
+    if (typeof Peer === 'undefined') throw new Error('أونلاين غير محمّل');
     let peer = null;
     let code = null;
     let lastErr = null;
@@ -236,14 +236,14 @@ const HawaNet = (() => {
       });
     });
     peer.on('error', (err) => {
-      console.warn('PeerJS host error', err);
+      console.warn('أونلاين host error', err);
     });
 
     return live;
   }
 
   async function joinHost({ code, roomName, playerName, onWelcome, onLobby, onStart, onMessage, onClose }) {
-    if (typeof Peer === 'undefined') throw new Error('PeerJS غير محمّل');
+    if (typeof Peer === 'undefined') throw new Error('أونلاين غير محمّل');
     const target = String(code || '').trim();
     if (!target) throw new Error('الكود فاضي');
     const peer = await openPeer(null);

@@ -287,6 +287,197 @@ body.author-mode #searchInpAuthor{display:block}
   </div>
   <div class="grid" id="grid"></div>
 </div>
+<script src="hawa-dir.js"></script>
+<script>
+/* v2.89.17: متجر الموبايل = نفس متجر الكمبيوتر (نفس رابط السكربت وقائمة الألعاب من جوجل درايف).
+   الفرق: التحميل بيتحفظ مباشرة في مجلد قائمة الألعاب اللي حددته على الموبايل. */
+(function(){
+  if (window.hawaDesktop || !window.HawaDeviceFS) return;
+  var DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbwMjoZJuP6xz-WcTq9XGU1RJFG9mMMDj5Er5AmcNfYVZQvvQPVOPe7P1C9MuvnzfX77iQ/exec';
+  var URL_KEY = 'hawa_store_script_url';
+  var pending = {};
+
+  function scriptUrl(){
+    try { return (localStorage.getItem(URL_KEY) || DEFAULT_URL).trim(); } catch (_) { return DEFAULT_URL; }
+  }
+  function sep(u){ return u.indexOf('?') >= 0 ? '&' : '?'; }
+  function libUri(){
+    var ss = sessionStorage, ls = localStorage;
+    var uri = ss.getItem('hawa_lib_store_uri') || ls.getItem('hawa_lib_store_uri') || '';
+    if (!uri) {
+      try {
+        var stores = JSON.parse(ls.getItem('hawa_lib_stores') || '[]') || [];
+        var aid = ls.getItem('hawa_lib_store_active') || 'default';
+        var st = stores.find(function (x) { return x && x.id === aid; });
+        if (st && st.uri) uri = st.uri;
+      } catch (_) {}
+    }
+    return uri;
+  }
+  function safeName(n){
+    return String(n || 'game').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 80) || 'game';
+  }
+
+  async function getJson(url){
+    var r = await fetch(url, { cache: 'no-store' });
+    var raw = (await r.text()).replace(/^\uFEFF/, '').trim();
+    try { return JSON.parse(raw); } catch (_) {
+      if (/<!DOCTYPE|<html|accounts\.google|Sign in/i.test(raw)) throw new Error('جوجل رجّع صفحة دخول بدل البيانات — تأكد إن السكربت Anyone');
+      throw new Error('رد السكربت مش JSON');
+    }
+  }
+
+  async function list(){
+    var u = scriptUrl();
+    var j = await getJson(u + sep(u) + 'action=list&t=' + Date.now());
+    if (!j || j.ok === false) throw new Error((j && j.error) || 'فشل قراءة المتجر');
+    return (Array.isArray(j.items) ? j.items : []).map(function (it) {
+      if (!it || typeof it !== 'object') return it;
+      var o = Object.assign({}, it);
+      if (Array.isArray(o.gallery) && o.gallery.length) o.gallery = [];
+      if (typeof o.thumbnail === 'string' && o.thumbnail.length > 200000) o.thumbnail = '';
+      if (typeof o.authorAvatar === 'string' && o.authorAvatar.length > 950000) o.authorAvatar = '';
+      if (typeof o.description === 'string' && o.description.length > 800) o.description = o.description.slice(0, 800);
+      return o;
+    });
+  }
+
+  async function download(fileId){
+    var u = scriptUrl();
+    var r = await fetch(u + sep(u) + 'action=download&id=' + encodeURIComponent(fileId) + '&t=' + Date.now());
+    var buf = await r.arrayBuffer();
+    var b = new Uint8Array(buf);
+    if (!(b.length >= 50 && b[0] === 0x50 && b[1] === 0x4b)) {
+      var msg = 'السكربت رجّع ملف مش ZIP';
+      try { var j = JSON.parse(new TextDecoder().decode(b)); if (j && j.error) msg = j.error; } catch (_) {}
+      return { ok: false, error: msg };
+    }
+    var tok = 'm' + Date.now() + Math.random().toString(36).slice(2, 8);
+    pending[tok] = buf;
+    return { ok: true, tempPath: tok, size: buf.byteLength };
+  }
+
+  async function uniqueFolder(uri, net, base){
+    var f = safeName(base), i = 2;
+    while (await HawaDeviceFS.exists(uri, net + '/' + f).then(function (x) { return !!(x && x.exists); }, function () { return false; })) {
+      f = safeName(base) + ' (' + i++ + ')';
+    }
+    return f;
+  }
+
+  async function importDownloaded(args){
+    var buf = pending[args.tempPath];
+    delete pending[args.tempPath];
+    if (!buf) return { ok: false, error: 'الملف المؤقت مش موجود — حمّل اللعبة تاني' };
+    var uri = libUri();
+    if (!uri) return { ok: false, error: 'حدّد مجلد قائمة الألعاب الأول من صفحة ألعابي' };
+    var zip = await JSZip.loadAsync(buf);
+    var names = Object.keys(zip.files).filter(function (n) { return !zip.files[n].dir && n.indexOf('__MACOSX') < 0; });
+    var gj = names.filter(function (n) { return /(^|\/)game\.json$/.test(n); }).sort(function (a, b) { return a.length - b.length; })[0];
+    if (!gj) return { ok: false, error: 'مفيش game.json داخل الحزمة' };
+    var prefix = gj.slice(0, gj.length - 'game.json'.length);
+    var data;
+    try { data = JSON.parse(await zip.file(gj).async('string')); } catch (e) { return { ok: false, error: 'game.json تالف' }; }
+    var net = (data.playNet === 'online' || (data.meta && data.meta.playNet === 'online')) ? 'online' : 'offline';
+    var display = data.name || args.name || 'لعبة';
+    var folder = await uniqueFolder(uri, net, display);
+    var base = net + '/' + folder;
+    await HawaDeviceFS.ensureDirs(uri, [net, base, base + '/progress']);
+    for (var i = 0; i < names.length; i++) {
+      var n = names[i];
+      if (n.indexOf(prefix) !== 0) continue;
+      var rel = n.slice(prefix.length);
+      if (!rel || rel === 'game.json') continue;
+      await HawaDeviceFS.writeBase64(uri, base + '/' + rel, await zip.file(n).async('base64'));
+    }
+    if (args.storeFileId) data.storeFileId = args.storeFileId;
+    if (args.authorName) {
+      data.authorName = args.authorName;
+      if (args.authorAvatar) data.authorAvatar = args.authorAvatar; else delete data.authorAvatar;
+    }
+    var thumb = (typeof data.thumbnail === 'string' && data.thumbnail.indexOf('data:image') === 0) ? data.thumbnail : '';
+    var desc = data.description ? String(data.description) : '';
+    var progressOn = (typeof data.progressEnabled === 'boolean') ? data.progressEnabled : !!(data.progressScripts && data.progressScripts.length);
+    await HawaDeviceFS.writeText(uri, base + '/game.json', JSON.stringify(data));
+    await HawaDeviceFS.writeText(uri, base + '/meta.json', JSON.stringify({
+      id: args.storeFileId || (net + '_' + folder), name: display, playNet: net,
+      fileName: args.fileName || (display + '.zip'), progressEnabled: progressOn,
+      folderName: folder, relPath: base, description: desc, thumbnail: thumb,
+      storeFileId: args.storeFileId || '', authorName: args.authorName || data.authorName || '',
+      authorSource: args.authorName ? 'store' : 'local', updatedAt: Date.now()
+    }, null, 2));
+    return { ok: true, name: display, playNet: net, description: desc, thumbnail: thumb };
+  }
+
+  window.hawaDesktop = {
+    storeGetScriptUrl: async function(){ return { ok: true, url: scriptUrl() }; },
+    storeSetScriptUrl: async function(u){
+      try { localStorage.setItem(URL_KEY, String(u || '').trim()); return { ok: true }; }
+      catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+    },
+    storeList: async function(){
+      try { var items = await list(); return { ok: true, items: items, count: items.length }; }
+      catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+    },
+    storeDownload: async function(fileId){
+      try { return await download(fileId); }
+      catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+    },
+    storeDownloadCancel: async function(){ return { ok: true }; },
+    storeImportDownloaded: async function(args){
+      try { return await importDownloaded(args || {}); }
+      catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+    },
+    libraryList: async function(){
+      var uri = libUri();
+      if (!uri) return { ok: true, games: [] };
+      try {
+        var g = await HawaDeviceFS.listGamesFromLibrary(uri);
+        return { ok: true, games: (g || []).map(function (x) { return { id: x.id, name: x.name, playNet: x.playNet, storeFileId: x.storeFileId || '' }; }) };
+      } catch (e) { return { ok: false, games: [] }; }
+    }
+  };
+})();
+</script>
+<script>
+/* v2.89.15: على الموبايل مفيش window.hawaDesktop (ده بتاع الكمبيوتر).
+   المتجر هنا بيقرأ قائمة الألعاب اللي حددتها على الموبايل (مجلد التخزين) ويعرض الألعاب اللي فيه. */
+(function(){
+  if (window.hawaDesktop || !window.HawaDeviceFS) return;
+  function activeStoreUri(){
+    var ss = sessionStorage, ls = localStorage;
+    var uri = ss.getItem('hawa_lib_store_uri') || ls.getItem('hawa_lib_store_uri') || '';
+    if (!uri) {
+      try {
+        var stores = JSON.parse(ls.getItem('hawa_lib_stores') || '[]') || [];
+        var aid = ls.getItem('hawa_lib_store_active') || 'default';
+        var st = stores.find(function (s) { return s && s.id === aid; });
+        if (st && st.uri) uri = st.uri;
+      } catch (_) {}
+    }
+    return uri;
+  }
+  async function scan(){
+    var uri = activeStoreUri();
+    if (!uri) return { ok: false, error: 'حدّد مجلد قائمة الألعاب الأول من صفحة ألعابي' };
+    var list = await HawaDeviceFS.listGamesFromLibrary(uri);
+    return { ok: true, items: (list || []).map(function (g) {
+      return { fileId: g.relPath, name: g.name, playNet: g.playNet, thumbnail: g.thumbnail,
+               description: g.description, authorName: g.authorName };
+    }) };
+  }
+  window.hawaDesktop = {
+    storeList: scan,
+    libraryList: async function () {
+      var r = await scan();
+      return { ok: !!r.ok, games: (r.items || []).map(function (i) { return { id: i.fileId, name: i.name, storeFileId: i.fileId }; }) };
+    },
+    storeDownload: async function () {
+      return { ok: false, error: 'الألعاب دي موجودة في مجلد قائمة ألعابك بالفعل' };
+    }
+  };
+})();
+</script>
 <script>
 (function(){
   var api = window.hawaDesktop;

@@ -159,7 +159,7 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
   <section class="panel" id="secFind">
     <div class="hd">المشاريع على الشبكة <span>تلقائي</span></div>
     <div class="row">
-      <input class="addr" id="addr" inputmode="url" placeholder="اختياري: 192.168.1.5:8765" autocomplete="off" spellcheck="false"/>
+      <input class="addr" id="addr" inputmode="url" placeholder="IP الكمبيوتر: 192.168.1.5:8765" autocomplete="off" spellcheck="false"/>
       <button class="btn ghost" id="btnRefresh" type="button">تحديث</button>
       <button class="btn ghost" id="btnScan" type="button">بحث</button>
     </div>
@@ -648,17 +648,8 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
 
   // تشخيص: بيقول بالظبط الكمبيوتر ماوصلش ولا وصل بس مفيش مشاريع مفتوحة
   function diagnose() {
-    var typed = normBase(el.addr.value);
-    var target = typed || (location.origin && /^https?:/.test(location.origin) ? location.origin : '');
-    if (!target) { setMsg('اكتب عنوان الكمبيوتر اللي في نافذة السيرفر (مثال 192.168.1.5:8765)', true); return; }
-    var show = target.replace(/^https?:\/\//i, '');
-    getJson(target + '/api/lan/info', 2500).then(function (j) {
-      if (!j || !j.ok) {
-        setMsg('الكمبيوتر ' + show + ' ما بيردّش. اتأكد: ١) السيرفر شغال والعنوان والبورت زي اللي في نافذة السيرفر  ٢) الموبايل والكمبيوتر على نفس الواي فاي (مش داتا)  ٣) شغّل ALLOW_FIREWALL.bat كمسؤول على الكمبيوتر', true);
-      } else {
-        setMsg('الكمبيوتر ' + show + ' وصلنا بس مفيش مشروع مفتوح على Hawa VR. على الكمبيوتر فعّل "تفعيل قسم Hawa VBC" من الإعدادات وخليك في صفحة البناء', true);
-      }
-    });
+    setMsg('فشل البحث', true);
+    try { el.addr.focus(); } catch (_) {}
   }
 
   function tryAutoJoin() {
@@ -795,7 +786,7 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
         setMsg('رجع الاتصال ✔');
         S.pollTimer = setInterval(poll, 250);
       }).catch(function () {
-        if (reTries >= 60) { disconnect('تعذّر إعادة الاتصال'); return; }
+        if (reTries >= 60) { disconnect('فشل الاتصال'); return; }
         setTimeout(attempt, 1000);
       });
     })();
@@ -901,7 +892,9 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
   var handWorker = null, handWorkerReady = null, handPending = {}, handBusy = false, handFrameId = 0;
   function loadHandModel() {
     if (handWorkerReady) return handWorkerReady;
-    var base = S.base + HAND_VENDOR;
+    /* الموديلات بتتحمّل من نفس الأصل اللي الصفحة متفتحة منه: في تطبيق الموبايل بتيجي من جوه الـ APK
+       (http://localhost) فمش محتاجة الكمبيوتر، وعلى المتصفح بتيجي من الكمبيوتر زي قبل كده */
+    var base = (/^https?:/.test(location.protocol) ? location.origin : S.base) + HAND_VENDOR;
     handWorkerReady = new Promise(function (resolve, reject) {
       try { handWorker = new Worker('hand-worker.js', { type: 'module' }); }
       catch (e) { handWorkerReady = null; reject(e); return; }
@@ -1063,9 +1056,7 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
       stopSensors();
       setPill('', 'غير متصل');
       el.btnConnect.disabled = !S.selCode;
-      setMsg(e && e.status === 409 ? 'فيه موبايل تاني متصل بالمشروع ده' :
-             e && e.status === 404 ? 'المشروع مش مفتوح دلوقتي' :
-             (e && e.message) || 'تعذر الاتصال', true);
+      setMsg('فشل الاتصال', true);
       refreshRooms();
     });
   }

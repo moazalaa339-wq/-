@@ -2985,25 +2985,24 @@ function installDownloadHandler() {
   try {
     session.defaultSession.on('will-download', (event, item) => {
       try {
+        // v2.89.8: ما نحفظش تلقائي في Downloads — نفتح نافذة الحفظ عشان المستخدم يختار المكان
         const dir = app.getPath('downloads');
         let name = String(item.getFilename() || 'download');
         name = name.replace(/[\\/:*?"<>|]/g, '_');
-        let target = path.join(dir, name);
-        let i = 1;
-        while (fs.existsSync(target)) {
-          const ext = path.extname(name), base = path.basename(name, ext);
-          target = path.join(dir, base + ' (' + (i++) + ')' + ext);
-        }
-        item.setSavePath(target);
+        item.setSaveDialogOptions({
+          title: 'حفظ الملف',
+          defaultPath: path.join(dir, name),
+          filters: [{ name: 'All', extensions: ['*'] }]
+        });
         item.once('done', (_e, state) => {
-          console.log('[HawaDownload]', state, target);
+          console.log('[HawaDownload]', state, item.getFilename());
         });
       } catch (err) { console.warn('[HawaDownload] failed', err); }
     });
   } catch (err) { console.warn('[HawaDownload] install failed', err); }
 }
 
-app.whenReady().then(() => { logGpuDiagnostics(); installDownloadHandler(); return start(); })
+app.whenReady().then(() => { logGpuDiagnostics(); installDownloadHandler(); try { require('./updater').registerIpc(); } catch (e) { console.warn('[updater] ipc', e); } return start(); })
   .then(() => {
     // التحديث التلقائي: بعد ما البرنامج يفتح بـ5 ثواني (وفقط في النسخة المنصبة)
     setTimeout(() => { try { require('./updater').init(); } catch (e) { console.warn('[updater]', e); } }, 5000);

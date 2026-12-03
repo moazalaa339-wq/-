@@ -202,6 +202,7 @@
               relPath: net + '/' + gname,
               updatedAt: (meta && meta.updatedAt) || 0,
               folderName: gname,
+              storeFileId: (meta && meta.storeFileId) || '',
               fromSaf: true
             };
           }).catch(function () {
@@ -243,6 +244,37 @@
     if (!/\.json$/i.test(fn)) fn += '.json';
     await writeText(uri, base + '/' + fn, JSON.stringify(progressObj || {}, null, 2));
     return { ok: true, path: base + '/' + fn };
+  }
+
+  /* قراءة ملف تقدم من فولدر اللعبة (نفس مسار الحفظ بالظبط) → كائن JSON */
+  async function readProgressForGame(uri, net, gameName, fileName) {
+    var n = (String(net || '').toLowerCase() === 'online') ? 'online' : 'offline';
+    var g = safeName(gameName);
+    var fn = safeName(fileName || 'progress');
+    if (!/\.json$/i.test(fn)) fn += '.json';
+    var r = await readText(uri, n + '/' + g + '/progress/' + fn);
+    return JSON.parse((r && r.content) || '{}');
+  }
+
+  /* مكان فولدر اللعبة على الموبايل: نفس المفاتيح اللي بيكتب بيها الحفظ اليدوي والتلقائي */
+  function libTargetFromStorage() {
+    var ss = global.sessionStorage, ls = global.localStorage;
+    function get(k) { try { return ss.getItem(k) || ls.getItem(k) || ''; } catch (_) { return ''; } }
+    var uri = get('hawa_lib_store_uri');
+    if (!uri) {
+      try {
+        var stores = JSON.parse(ls.getItem('hawa_lib_stores') || '[]') || [];
+        var aid = ls.getItem('hawa_lib_store_active') || 'default';
+        var st = stores.find(function (s) { return s && s.id === aid; });
+        if (st && st.uri) uri = st.uri;
+      } catch (_) {}
+    }
+    if (!uri) return null;
+    return {
+      uri: uri,
+      net: get('hawa_lib_game_net') || 'offline',
+      gname: get('hawa_lib_game_folder') || get('hawa_lib_game_name') || 'game'
+    };
   }
 
   async function listProgressForGame(uri, net, gameName) {
@@ -570,6 +602,8 @@
     loadGameFromLibrary: loadGameFromLibrary,
     saveProgressToGame: saveProgressToGame,
     listProgressForGame: listProgressForGame,
+    readProgressForGame: readProgressForGame,
+    libTargetFromStorage: libTargetFromStorage,
     saveFullProject: saveFullProject,
     loadFullProject: loadFullProject,
     listProjectsFromFolder: listProjectsFromFolder,

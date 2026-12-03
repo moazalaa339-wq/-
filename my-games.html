@@ -199,6 +199,13 @@ button:active{transform:translateY(0)}
   width:100%;margin-top:6px;padding:8px 10px!important;font-size:.75rem!important;
   border-radius:10px!important
 }
+/* موبايل: أهداف لمس 44px لاختيار التقدم ورفعه (الديسكتوب ما يتغيرش) */
+@media (max-width:900px),(pointer:coarse){
+  .prog-lab{font-size:.8rem}
+  .prog-sel{min-height:44px;font-size:.92rem;padding:10px 12px}
+  .prog-hint{font-size:.76rem}
+  .btn-up-prog{min-height:44px;padding:10px 12px!important;font-size:.85rem!important}
+}
 .btn-about{
   padding:10px 12px;border-radius:12px;background:rgba(251,191,36,.1);
   color:#fde68a;border:1px solid rgba(251,191,36,.35);font-weight:800;font-size:.78rem
@@ -780,6 +787,37 @@ input[type=file]{display:none}
     }catch(e){}
   }
 
+  /* موبايل: يملأ g.progresses لكل لعبة فيها تقدم من فولدر اللعبة نفسه (نفس المكان اللي الحفظ اليدوي والتلقائي بيكتب فيه).
+     التلقائي وقت آخر لعب بيتقري من exportedAt جوه الملف (SAF مش بيدّي تاريخ التعديل). */
+  async function attachPhoneProgresses(uri, list){
+    if (!uri || !window.HawaDeviceFS || !HawaDeviceFS.listProgressForGame) return false;
+    var changed = false;
+    await Promise.all((list || []).filter(function(g){ return g && g.progressEnabled; }).map(async function(g){
+      var gname = g.folderName || g.name || g.id;
+      var net = (String(g.playNet || '').toLowerCase() === 'online') ? 'online' : 'offline';
+      try {
+        var items = await HawaDeviceFS.listProgressForGame(uri, net, gname);
+        var progs = (items || []).map(function(it){
+          var fname = String(it.name || '');
+          return { file: fname, name: fname.replace(/\.json$/i, ''), isAuto: fname === '__auto__.json', mtime: 0 };
+        });
+        var autoP = progs.find(function(p){ return p.isAuto; });
+        if (autoP) {
+          try {
+            var ad = await HawaDeviceFS.readProgressForGame(uri, net, gname, '__auto__.json');
+            var t = Date.parse(ad && ad.exportedAt);
+            if (t) autoP.mtime = t;
+          } catch (_) {}
+        }
+        // نعلّم التغيير بس لو القائمة اتغيّرت — عشان الإعادة الرسم (على كل focus) ما تصفّرش اختيار اللاعب
+        var before = JSON.stringify(g.progresses || null);
+        g.progresses = progs;
+        if (JSON.stringify(progs) !== before) changed = true;
+      } catch (_) {}
+    }));
+    return changed;
+  }
+
   var _listBusy = false;
   var _listLoadedOnce = false;
   var _listRetryTimer = null;
@@ -801,11 +839,15 @@ input[type=file]{display:none}
         try {
           var mg = MobLib.list();
           var map = {};
+          // قوائم التقدم اللي اتقرت قبل كده بتتنقل للرسم الفوري (عشان ما تختفيش الاختيارات وقت الإعادة)
+          var prevProgById = {};
+          (games || []).forEach(function(x){ if (x && x.id && x.progresses) prevProgById[x.id] = x.progresses; });
           games = [];
           for (var gi = 0; gi < mg.length; gi++) {
             var g = mg[gi];
             var item = { id: g.id, name: g.name, playNet: g.playNet||'offline', description: g.description||'', folderName: g.folderName,
-              thumbnail: g.thumbnail||'', authorName: g.authorName||'', progressEnabled: !!g.progressEnabled, relPath: g.relPath };
+              thumbnail: g.thumbnail||'', authorName: g.authorName||'', progressEnabled: !!g.progressEnabled, relPath: g.relPath,
+              progresses: prevProgById[g.id] };
             map[g.id] = item;
             games.push(item);
           }
@@ -838,6 +880,8 @@ input[type=file]{display:none}
                       t.fromSaf = true;
                     }
                   });
+                  // قائمة التقدم (تلقائي + يدوي) من فولدر كل لعبة — عشان القائمة تعرض الحفظ اليدوي والتلقائي
+                  if (await attachPhoneProgresses(st.uri, games)) changed = true;
                   if (changed) render();
                   if (!opts.silent) setMsg(games.length ? ('تم تحميل '+games.length+' لعبة') : 'لا توجد ألعاب — ارفع لعبة أو اختر مكان تخزين', true);
                 } catch (se) { console.warn('SAF list games', se); }
@@ -1020,8 +1064,17 @@ input[type=file]{display:none}
 
     var gridOff = document.getElementById('gridOff');
     var gridOn = document.getElementById('gridOn');
+    // احفظ اختيار التقدم الحالي لكل لعبة قبل إعادة الرسم، وارجعه بعده (لو الخيار لسه موجود)
+    var keptProg = {};
+    document.querySelectorAll('select.prog-sel').forEach(function(s){ keptProg[s.getAttribute('data-id')] = s.value; });
     if (gridOff) gridOff.innerHTML = cards(off, 'مفيش ألعاب أوفلاين لسه — ارفع لعبة أوفلاين', false);
     if (gridOn) gridOn.innerHTML = cards(on, 'مفيش ألعاب أونلاين لسه — ارفع لعبة أونلاين', true);
+    document.querySelectorAll('select.prog-sel').forEach(function(s){
+      var id = s.getAttribute('data-id');
+      if (!(id in keptProg)) return;
+      var want = keptProg[id];
+      if (Array.prototype.some.call(s.options, function(o){ return o.value === want; })) s.value = want;
+    });
     setTab(activeTab);
 
     document.querySelectorAll('.btn-play').forEach(function(btn){
@@ -1065,6 +1118,21 @@ input[type=file]{display:none}
               } catch (le) { console.warn(le); }
             }
             if (!gdata) { setMsg('اللعبة غير موجودة في التخزين', false); return; }
+            // موبايل: التقدم اللي اختاره اللاعب (تلقائي/يدوي) بيتقري من فولدر اللعبة ويتسلّم لصفحة اللعب عبر hawa_lib_progress
+            var chosenProgRaw = '';
+            var gmetaP = games.find(function(x){ return x.id === id; }) || {};
+            var netP = (gmetaP.playNet === 'online' || gmetaP.playNet === 'offline') ? gmetaP.playNet : (net || 'offline');
+            if (progressFile && netP !== 'online') {
+              var stP = MobLib.activeEntry && MobLib.activeEntry();
+              var gnameP = gmetaP.folderName || gmetaP.name || (gdata && gdata.name) || id;
+              try {
+                if (stP && stP.uri && window.HawaDeviceFS && HawaDeviceFS.readProgressForGame) {
+                  chosenProgRaw = JSON.stringify(await HawaDeviceFS.readProgressForGame(stP.uri, netP, gnameP, progressFile));
+                }
+              } catch (pe) { console.warn('[my-games] progress read', pe); }
+              // التلقائي لسه مفيش (أول مرة) = بداية من الصفر، أما ملف يدوي مش موجود فهو خطأ
+              if (!chosenProgRaw && progressFile !== '__auto__.json') { setMsg('تعذّر قراءة ملف التقدم «' + progressFile + '»', false); return; }
+            }
             try {
               sessionStorage.setItem('hawa_game', JSON.stringify(gdata));
               sessionStorage.setItem('hawa_game_data', JSON.stringify(gdata));
@@ -1076,13 +1144,31 @@ input[type=file]{display:none}
               // بيانات عشان حفظ التقدم يروح لمجلد اللعبة الصحيح
               var gmeta2 = games.find(function(x){ return x.id === id; }) || {};
               var gnm = gmeta2.folderName || gmeta2.name || (gdata && gdata.name) || id;
-              var gnet = net || gmeta2.playNet || 'offline';
+              var gnet = (gmeta2.playNet === 'online' || gmeta2.playNet === 'offline') ? gmeta2.playNet : (net || 'offline'); // التقدم بيتكتب في نفس فولدر اللعبة (online/offline) اللي اتحفظت فيه
               sessionStorage.setItem('hawa_lib_game_name', gnm);
               localStorage.setItem('hawa_lib_game_name', gnm);
               sessionStorage.setItem('hawa_lib_game_folder', gnm);
               localStorage.setItem('hawa_lib_game_folder', gnm);
               sessionStorage.setItem('hawa_lib_game_net', gnet);
               localStorage.setItem('hawa_lib_game_net', gnet);
+              // التقدم المختار (أوفلاين): لو اتقري بنجاح بيتسلّم لصفحة اللعب، غير كده بداية من الصفر
+              // أونلاين: اختيار التقدم بيحصل جوه اللوبي (بيتحقق من اسم اللاعب)، فمنسيبش أي تقدم قديم
+              if (netP !== 'online') {
+                if (chosenProgRaw) {
+                  sessionStorage.setItem('hawa_lib_progress', chosenProgRaw);
+                  localStorage.setItem('hawa_lib_progress', chosenProgRaw);
+                  sessionStorage.removeItem('hawa_lib_fresh');
+                  localStorage.removeItem('hawa_lib_fresh');
+                } else {
+                  sessionStorage.removeItem('hawa_lib_progress');
+                  localStorage.removeItem('hawa_lib_progress');
+                  sessionStorage.setItem('hawa_lib_fresh', '1');
+                  localStorage.setItem('hawa_lib_fresh', '1');
+                }
+              } else {
+                sessionStorage.removeItem('hawa_lib_progress');
+                localStorage.removeItem('hawa_lib_progress');
+              }
               try {
                 var st3 = MobLib.activeEntry && MobLib.activeEntry();
                 if (st3 && st3.uri) {

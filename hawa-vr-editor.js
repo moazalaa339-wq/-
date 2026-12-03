@@ -14,6 +14,8 @@
   function getS() { var e = ENG(); return e ? e.S : null; }
   function engChg() { try { var e = ENG(); if (e && e.chg) e.chg(); } catch (_) {} }
   function engTip(t) { try { var e = ENG(); if (e && e.tip) e.tip(t); } catch (_) {} }
+  // الموبايل ما يفعّلش VBC بنفسه: التفعيل والجلسة بيبدأوا من الكمبيوتر بس
+  function phoneUi() { return !!(document.body && document.body.classList.contains('is-mobile')); }
 
   var PHONE_RATIO = 9 / 19.5;           // عرض/طول الموبايل العمودي
   var RAIL_IDS = ['bPadRail', 'bProgressRail'];
@@ -208,7 +210,7 @@
     HawaVRBridge.setVisible(Object.keys(visShown).filter(function (k) { return visShown[k]; }));
   }
   function startSession() {
-    if (!window.HawaVRBridge) return;
+    if (!window.HawaVRBridge || phoneUi()) return;
     HawaVRBridge.start({ projectName: projName() }).then(function () {
       try { syncEnabledButtons(true); } catch (_) { pushLayout(); }
     }).catch(function () {});
@@ -232,10 +234,12 @@
     }
     // أول ما الموبايل يتصل: زامن الأزرار تلقائي من غير ما المستخدم يدوس تفعيل تاني
     var phoneNow = !!(st && st.running && st.phone);
-    if (phoneNow && !_wasPhone) {
+    // مهم: نقفل الحارس قبل المزامنة، لأن المزامنة بتبعت حدث تغيير تاني يرجع هنا (كان بيعمل حلقة لا نهائية)
+    var justConnected = phoneNow && !_wasPhone;
+    _wasPhone = phoneNow;
+    if (justConnected) {
       try { syncEnabledButtons(true); } catch (_) {}
     }
-    _wasPhone = phoneNow;
     paintStatus();
     if (isEditorOpen()) paintEditorStatus();
   }
@@ -278,10 +282,12 @@
     document.querySelectorAll('.vr-tab').forEach(function (n) { n.classList.toggle('on-live', on); });
     var dock = document.getElementById('vrStatusBig');
     if (dock) { dock.textContent = on ? 'متصل بالموبايل' : 'غير متصل'; dock.classList.toggle('on', on); }
+    // على الموبايل قسم VBC مايظهرش في البناء حتى لو المشروع فيه VBC مفعّل من الكمبيوتر
+    var showVr = enabled && !phoneUi();
     var tab = document.getElementById('secVr');
-    if (tab) tab.hidden = !enabled;
+    if (tab) tab.hidden = !showVr;
     var mtab = document.querySelector('[data-m-vr]');
-    if (mtab) mtab.hidden = !enabled;
+    if (mtab) mtab.hidden = !showVr;
     var sw = document.getElementById('bsVrRow');
     if (sw) {
       sw.classList.toggle('on', enabled);
@@ -351,6 +357,7 @@
 
   function setEnabled(on) {
     var v = vr();
+    if (on && phoneUi()) { engTip('تفعيل VBC بيتم من الكمبيوتر'); return; }
     v.enabled = !!on;
     if (v.enabled) {
       startSession();
@@ -363,6 +370,7 @@
   /* ---------- CSS ---------- */
   var CSS = [
     '.vr-tab{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}',
+    '.vr-tab[hidden]{display:none !important}',
     '.vr-tab .vr-dot{width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 6px rgba(239,68,68,.7)}',
     '.vr-tab.on-live .vr-dot{background:#2de2c4;box-shadow:0 0 8px rgba(45,226,196,.9)}',
     '.vr-st{font:800 11px/1 Cairo,Tahoma,sans-serif;padding:3px 7px;border-radius:999px;border:1px solid rgba(239,68,68,.45);color:#fca5a5;margin-inline-start:2px}',
@@ -900,6 +908,9 @@
       if (n && n.parentNode !== ext) ext.appendChild(n);
     });
 
+    // على الموبايل: مفيش صف تفعيل VBC ولا عنوان الكمبيوتر في الترس
+    if (phoneUi()) { paintStatus(); return; }
+
     if (!panel.querySelector('#bsVrRow')) {
       var row = document.createElement('div');
       row.className = 'bs-toggle';
@@ -945,7 +956,7 @@
   function loadAddress() {
     if (addrLoaded) return;
     if (addrLoading) return;
-    if (!/^https?:$/.test(location.protocol)) { setAddrText('افتح البرنامج من السيرفر (START_SERVER) عشان يظهر العنوان'); return; }
+    if (!/^https?:$/.test(location.protocol)) { setAddrText('افتح البرنامج من السيرفر (LAN) عشان يظهر العنوان'); return; }
     addrLoading = true;
     fetch('/api/lan/info', { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })

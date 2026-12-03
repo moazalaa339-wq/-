@@ -2228,7 +2228,7 @@
   function updateExportBtn(p) {
     const b = $('#hvExport'); if (!b) return;
     if (exportJob) b.textContent = '⏹ وقف · ' + Math.round((p || 0) * 100) + '%';
-    else b.textContent = '🎬 تصدير المشهد';
+    else b.textContent = '🎬 تصدير فيديو';
   }
   function exportVideo() {
     if (!cur || !stage || typeof THREE === 'undefined') { tip('افتح مشروع الأول'); return; }
@@ -2770,7 +2770,7 @@
     hint(made ? '🎞 اتحوّل التسجيل لـ ' + made + ' حركة — النقط ظاهرة على الشريط وتقدر تعدّلها' : 'مفيش نقط في التسجيل نحوّلها');
   }
 
-  /* ---------- 📦 تصدير أنيميشن الكائن (ZIP: حركة + كائن برمجي) ----------
+  /* ---------- 📦 تصدير أنيميشن الكائن (ملف كائن برمجي + ملف أنيميشن) ----------
      الشروط: وضع «🔒 خاص» (جنب خاص محدد) + كائن محدد.
      يتعرّف على: طبقات الأنيميشن (layers) + تسجيل المسارات (track/tl) + حركات على ابن مؤقت. */
   function collectExportSources(o) {
@@ -2937,7 +2937,7 @@
       + '</div>'
       + '<div style="padding:12px 16px;border-top:1px solid rgba(255,255,255,.1);display:flex;gap:8px;justify-content:flex-end">'
       + '<button type="button" class="hv-btn" id="hvExpCancel">إلغاء</button>'
-      + '<button type="button" class="hv-btn on" id="hvExpGo">📦 تصدير ZIP</button>'
+      + '<button type="button" class="hv-btn on" id="hvExpGo">📦 تصدير الكائن والأنيميشن</button>'
       + '</div></div>';
     document.body.appendChild(ov);
     const close = () => { try { ov.remove(); } catch (_) {} };
@@ -2955,7 +2955,6 @@
   }
 
   async function doExportObjectAnimZip(o, layers) {
-    if (typeof JSZip === 'undefined') { tip('⚠ JSZip غير محمّل — حدّث الصفحة'); return; }
     // بناء حركة موحّدة: كل الطبقات بنفس الزمن (نسبية من أول start)
     const starts = layers.map(L => +L.start || 0);
     const t0 = Math.min.apply(null, starts);
@@ -3242,8 +3241,7 @@
       L.push("  { key: 'color', label: 'اللون', type: 'color', value: " + JSON.stringify(color) + " },");
       L.push("  { key: 'size', label: 'الحجم', type: 'number', value: 1, min: 0.05, max: 20, step: 0.05 },");
       L.push("  { key: 'solid', label: 'تصادم صلب', type: 'boolean', value: true },");
-      L.push("  { key: 'animFile', label: 'ملف أنيميشن', type: 'file', value: null },");
-      L.push("  { key: 'animSeconds', label: 'مدة الأنيميشن (0=كامل)', type: 'number', value: 0, min: 0, max: 600, step: 0.1 }");
+      // animFile اتشال من التصدير — الربط بيتم من خلال البرمجة/الـ AI
       L.push(']);');
       L.push('(function (Game, root) {');
       L.push('  var THREE = Game.THREE || (typeof window !== "undefined" ? window.THREE : null);');
@@ -3392,19 +3390,10 @@
       ''
     ].join('\n');
 
-    const zip = new JSZip();
-    // المطلوب: ملفين فقط — الأنيميشن + الكائن البرمجي
-    zip.file('animation.json', JSON.stringify(animPayload, null, 2));
-    zip.file(objFileName, objContent);
-
-    const blob = await zip.generateAsync({ type: 'blob' });
-    const a = document.createElement('a');
+    // ملفين منفصلين (مش ZIP): ملف الكائن البرمجي + ملف الأنيميشن (الأنيميشن بيتحمّل في الخطوة اللي بعدها)
     const safe = String(o.name || o.id || 'anim').replace(/[^\w\u0600-\u06FF\-]+/g, '_').slice(0, 40);
-    a.href = URL.createObjectURL(blob);
-    a.download = 'hawa-anim-' + safe + '.zip';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (_) {} }, 2000);
+    // v2.89.8: كل الملفات بتتجمع في ZIP واحد (الكائن + الحركة + بيانات + README)
+    const zipParts = [[objFileName, objContent]];
 
     // ملف أنيميشن JSON منفصل لبارامتر الأنيميشن / ملفاتي (متوافق بالاسم والمحتوى)
     try {
@@ -3425,15 +3414,36 @@
         animFile.meta.fileType = 'hawa-anim';
         const animText = JSON.stringify(animFile, null, 2);
         const animName = 'hawa-anim-' + safe + '.hawa-anim.json';
-        downloadText(animText, animName, { silent: true });
+        zipParts.push([animName, animText]);
         try {
           const dataUrl = 'data:application/json;charset=utf-8,' + encodeURIComponent(animText);
           const entry = addMediaFile(animName, 'application/json', dataUrl);
           if (entry) { entry.kind = 'anim'; entry.mediaKind = 'anim'; }
         } catch (_) {}
-        tip('🎞 اتحمّل أيضاً «' + animName + '» لبارامتر الأنيميشن');
       }
     } catch (ae) { console.warn('anim json export', ae); }
+
+    // v2.89.8: ZIP واحد. لو JSZip مش متاح، بنرجع للتحميل المنفصل
+    try {
+      zipParts.push(['object_meta.json', JSON.stringify(objMeta, null, 2)]);
+      const animEntry = zipParts.find((p) => /\.hawa-anim\.json$/i.test(p[0]));
+      zipParts.push(['README.txt', readme.replace(/^  - animation\.json.*$/m, '  - ' + (animEntry ? animEntry[0] : '(مفيش حركة)') + ' : ملف الحركة')]);
+      const zipName = 'hawa-anim-' + safe + '.zip';
+      if (typeof JSZip === 'undefined') {
+        zipParts.forEach((p) => downloadText(p[1], p[0], { silent: true }));
+      } else {
+        const zip = new JSZip();
+        zipParts.forEach((p) => zip.file(p[0], p[1]));
+        zip.generateAsync({ type: 'blob' }).then((blob) => {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = zipName;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          tip('🎞 اتصدّر ZIP: ' + zipName + ' (' + zipParts.length + ' ملفات)');
+        }).catch((err) => { console.warn('zip export', err); tip('⚠ فشل تصدير الـ ZIP'); });
+      }
+    } catch (ze) { console.warn('zip export', ze); }
     let shapeNote = '';
     try {
       if (/captured geometry/i.test(objContent)) shapeNote = ' · شكل: هندسة ملتقطة';
@@ -3442,7 +3452,7 @@
       else if (/fallback box/i.test(objContent)) shapeNote = ' · ⚠ شكل: مكعب (مفيش هندسة)';
       else if (o.kind === 'sobj') shapeNote = ' · شكل: كود برمجي أصلي';
     } catch (_) {}
-    tip('✔ ZIP: animation.json + ' + objFileName + ' · ' + layers.length + ' طبقة · ' + (+maxEnd.toFixed(2)) + ' ث' + shapeNote);
+    tip('✔ الكائن والحركة في ZIP واحد · ' + objFileName + ' · ' + layers.length + ' طبقة · ' + (+maxEnd.toFixed(2)) + ' ث' + shapeNote);
   }
 
   // نقط الحركة على الشريط: الحمرا = تسجيل، الماسة = كي فريم. الـ index هنا هو ترتيب النقطة في ملف الحركة نفسه
@@ -3549,7 +3559,7 @@
       st.lastRec = recWindow();
       syncRecUi();
       setT(st.recStart);
-      hint(st.lastRec ? '✔ اتنهى الريكورد — ▶ للمراجعة · 🎞 حوّل لحركة عشان تعدّل النقط' : '✔ اتنهى الريكورد — ▶ للمراجعة');
+      hint(st.lastRec ? '✔ اتنهى الريكورد — ▶ للمراجعة' : '✔ اتنهى الريكورد — ▶ للمراجعة');
     }
     touch(); renderTL();
   }
@@ -3562,7 +3572,7 @@
     st.playing = true; syncRecUi();
   }
   function syncRecUi() {
-    const bk = $('#hvBake'); if (bk) bk.disabled = !st.lastRec;
+    // const bk = $('#hvBake'); if (bk) bk.disabled = !st.lastRec; // زر حول لحركة اتشال
     const rec = $('#hvRec'), play = $('#hvPlay');
     if (rec) {
       // زر الريكورد: ● وهو واقف، ويتحول لـ ■ وهو شغال لحد ما تضغطه تاني يقفله
@@ -3814,6 +3824,8 @@
       return;
     }
     if (st.tool === 'boxsel' || st.tool === 'boxdel' || !oid) {
+      // v2.89.23: التحديد المحيطي (المستطيل) ممنوع في Hawa Editor
+      return;
       st.drag = { type: 'marq', x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, mode: st.tool === 'boxdel' ? 'del' : 'sel', shift: e.shiftKey, moved: false };
       capturePtr(cv, e); return;
     }
@@ -3822,7 +3834,11 @@
       const i = set.indexOf(oid);
       if (i >= 0) set.splice(i, 1); else set.push(oid);
       select(set);
-    } else if (!st.sel.includes(oid)) select([oid]);
+    } else if (!st.sel.includes(oid)) {
+      select([oid]);
+      // v2.89.23: على اللمس: أول ضغطة تحدد الكائن بس، والسحب بعدها
+      if (e.pointerType === 'touch') return;
+    }
     // تحديد الجزء: كليك على جزء (جناح مثلاً) بيحدده هو لوحده فيتحرك ويتدوّر لوحده. Alt+كليك = الكائن كله. Shift/Ctrl = تحديد متعدد (بدون تغيير الجزء)
     if (hit && oid !== 'cam' && !(e.shiftKey || e.ctrlKey || e.metaKey)) {
       const oo = oById(oid);
@@ -4062,8 +4078,16 @@
   }
 
   /* ---------- إضافة وحذف ---------- */
+  function flashCheck() {
+    let el = document.getElementById('hvCheckFlash');
+    if (!el) { el = document.createElement('div'); el.id = 'hvCheckFlash'; el.textContent = '✓'; document.body.appendChild(el); }
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    clearTimeout(flashCheck._t);
+    flashCheck._t = setTimeout(() => el.classList.remove('show'), 650);
+  }
   function addObject(kind, key, pos) {
     if (!cur) return null;
+    flashCheck();
     let label;
     if (kind === 'ready') label = readyName(key);
     else if (kind === 'fx') label = fxName(key);
@@ -4853,6 +4877,40 @@
   /* ---------- التحكم بالكيبورد والماوس: WASD للتحرك · Ctrl لمنظور الشخصية ---------- */
   const MOVE_KEYS = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, KeyQ: 1, KeyE: 1, Space: 1, ShiftLeft: 1, ShiftRight: 1 };
   st.keys = {};
+  /* v2.89.15: جوي ستيك على الموبايل (شمال تحت) بيحرّك الكاميرا/الشخصية زي WASD */
+  (function mountMobileJoy() {
+    if (document.getElementById('hvJoy')) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'hvJoy';
+    wrap.innerHTML = '<div class="hvj-base"><div class="hvj-knob"></div></div>';
+    document.body.appendChild(wrap);
+    const base = wrap.querySelector('.hvj-base'), knob = wrap.querySelector('.hvj-knob');
+    let pid = null, cx = 0, cy = 0;
+    const R = 46, DEAD = 0.28;
+    const setKeys = (x, y) => {
+      st.keys.KeyD = x > DEAD; st.keys.KeyA = x < -DEAD;
+      st.keys.KeyS = y > DEAD; st.keys.KeyW = y < -DEAD;
+    };
+    const release = () => {
+      pid = null; knob.style.transform = 'translate(0,0)';
+      st.keys.KeyW = st.keys.KeyA = st.keys.KeyS = st.keys.KeyD = false;
+    };
+    base.addEventListener('pointerdown', e => {
+      e.preventDefault(); pid = e.pointerId;
+      try { base.setPointerCapture(e.pointerId); } catch (_) {}
+      const r = base.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+    });
+    base.addEventListener('pointermove', e => {
+      if (e.pointerId !== pid) return;
+      let dx = e.clientX - cx, dy = e.clientY - cy;
+      const d = Math.hypot(dx, dy) || 1, k = Math.min(1, R / d);
+      dx *= k; dy *= k;
+      knob.style.transform = `translate(${dx}px,${dy}px)`;
+      setKeys(dx / R, dy / R);
+    });
+    base.addEventListener('pointerup', e => { if (e.pointerId === pid) release(); });
+    base.addEventListener('pointercancel', e => { if (e.pointerId === pid) release(); });
+  })();
   function typing(e) {
     const tg = e.target;
     return !!(tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT' || tg.isContentEditable));
@@ -6896,6 +6954,12 @@
     L.push('5) الأسماء والـ target لازم تطابق أسماء الكائنات في المشهد بالظبط (شوف قسم الكائنات تحت).');
     L.push('6) الرد يكون JSON صالح فقط — بدون markdown وبدون شرح خارج البلوكات.');
     L.push('');
+    L.push('=== تسميات الملفات (hawa animion / hawa scene) ===');
+    L.push('- «hawa animion» (أو hawa animation) = ملف حركة خاص بكائن واحد. لازم يكون فيه target = اسم الكائن بالظبط، ومفاتيح keys.');
+    L.push('- «hawa scene» = مشهد كامل (كائنات + حركة + وسائط) مش حركة لكائن واحد.');
+    L.push('- لو المستخدم قال «hawa scene» ابعت مشهد كامل، ولو قال «hawa animion» ابعت حركة لكائن واحد بس.');
+    L.push('- في بارامتر الحركة: type:"anim" لرفع ملف الحركة، و type:"object" لاختيار الكائن المربوط بيه.');
+    L.push('');
     L.push('=== المشروع ===');
     L.push('الاسم: ' + cur.name);
     L.push('مدة المشهد الحالية: ' + f2(cur.len) + ' ث');
@@ -7313,6 +7377,14 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
     try {
       opt = opt || {};
       const isJson = /\.json$/i.test(String(fname || ''));
+      // v2.89.8: في إلكترون نفتح نافذة الحفظ (مش تحميل تلقائي لـ Downloads)
+      const desk = window.hawaDesktop || (window.parent && window.parent !== window && window.parent.hawaDesktop) || null;
+      if (desk && typeof desk.saveTextFile === 'function') {
+        Promise.resolve(desk.saveTextFile(String(fname || 'hawa-file.txt'), String(text == null ? '' : text))).then(r => {
+          if (r && r.ok && !opt.silent) tip('⬇ اتحفظ: ' + String(r.path || fname).split(/[\\/]/).pop());
+        }).catch(() => {});
+        return;
+      }
       const blob = new Blob([text], { type: (isJson ? 'application/json' : 'text/plain') + ';charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -7344,7 +7416,7 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
     const box = $('#videoP');
     if (!box) return;
     if (!cur) {
-      box.innerHTML = `<div class="hv-head"><span class="hv-title">🎬 Hawa Video</span></div>`
+      box.innerHTML = `<div class="hv-head"><span class="hv-title">🎬 Hawa Video</span><button type="button" class="hv-btn ghost" data-a="toBuild">🧱 البناء</button></div>`
         + `<div class="hv-card-list">`
         + `<button type="button" class="hv-btn big pri" data-a="showNew">＋ إنشاء مشروع</button>`
         + `<div id="hvNewBox" hidden class="hv-bar" style="margin-top:6px;gap:6px;display:flex;flex-wrap:wrap;align-items:center">`
@@ -7644,9 +7716,7 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
     if (m.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac)$/i.test(n)) return 'audio';
     if (m.startsWith('video/') || /\.(mp4|webm|mov|mkv)$/i.test(n)) return 'video';
     if (m === 'application/pdf' || m.includes('pdf') || /\.pdf$/i.test(n)) return 'pdf';
-    if (looksLikeHawaScene(data, name)) return 'scene';
-    if (/\.hawa-scene(\.json)?$/i.test(n) || /\.hvscene(\.json)?$/i.test(n)) return 'scene';
-    if (/\.hawa-anim(\.json)?$/i.test(n) || (/\.json$/i.test(n) && /(^|[_\-\s.])anim(ation)?([_\-\s.]|$)/i.test(n))) return 'anim';
+    // v2.89.25: ملفات الأنيميشن والمشهد مش بتتعرّف في ملفاتي (بتتعامل كملف JSON عادي)
     if (/\.json$/i.test(n) || m === 'application/json' || m.includes('json')) return 'json';
     if (/\.(txt|js|hawa|comp)$/i.test(n) || m.startsWith('text/')) return 'file';
     return 'file';
@@ -7948,6 +8018,7 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
         }
         return;
       }
+      if (a === 'toBuild') { const b = document.querySelector('#secs [data-sec="objects"]'); if (b) b.click(); return; }
       if (a === 'open') { openProject(t.dataset.id); return; }
       if (a === 'delProj') {
         const p = projects.find(x => x.id === t.dataset.id); if (!p) return;
@@ -8693,7 +8764,7 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
     on('hvRew', () => { stopAll(); setT(0); renderTL(); });
     on('hvPlay', () => togglePlay());
     on('hvRec', () => { if (!cur) return; if (!st.recording) startRec(); else finishRec(); });
-    on('hvBake', () => bakeRec());
+    // hvBake removed — زر «حول لحركة» اتشال حسب الطلب
     on('hvExportAnim', () => exportObjectAnim());
     on('hvKey', () => keyNow(selObjs()));
     on('hvDelKey', () => deleteSelected());
@@ -8705,9 +8776,8 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
     on('hvViewPriv', () => { st.view = 'one'; renderTL(); if (!st.sel.length) tip('اختار كائن من القائمة عشان تشوف صفوفه'); });
     on('hvDeselect', () => { if (!cur) return; select([]); disarm(); });
     on('hvDupObj', () => duplicateSelected());
-    on('hvExport', () => { if (exportJob) { exportJob.stop(); return; } const m = $('#hvExportMenu'); if (m) m.hidden = !m.hidden; });
-    on('hvExpVideo', () => { const m = $('#hvExportMenu'); if (m) m.hidden = true; exportVideo(); });
-    on('hvExpParam', () => { const m = $('#hvExportMenu'); if (m) m.hidden = true; exportParamScene(); });
+    on('hvExport', () => { if (exportJob) { exportJob.stop(); return; } exportVideo(); });
+    // تصدير الملف البارمتري اتشال حسب الطلب
     on('hvViewPick', () => { if (!cur) return; st.view = 'pick'; renderTL(); if (!(cur.pick || []).length) tip('علّم الكائنات اللي عايزها من قائمة المشهد (☑)'); });
     const zs = document.getElementById('hvZoomV');
     if (zs) zs.addEventListener('input', () => { if (!cur) return; cur.zoom = clamp(+zs.value, ZMIN, ZMAX); renderTL(); });
@@ -8821,6 +8891,13 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
     // منع تكرار الدخول: لو المسرح شغال والقسم مفعّل خلاص
     if (stage && stage.active && document.body.classList.contains('hv-on')) return;
     document.body.classList.add('hv-on');
+    // على الموبايل #bar مخفي كله، فننقل شريط Hawa Editor لجسم الصفحة عشان الزراير تبان
+    try {
+      const tbar = document.getElementById('hvTopBar');
+      if (tbar && document.body.classList.contains('is-mobile') && tbar.parentElement && tbar.parentElement.id === 'bar') document.body.appendChild(tbar);
+    } catch (_) {}
+    try { if (typeof disposeSceneOverlays === 'function') disposeSceneOverlays(); } catch (_) {}
+    try { var _sb = document.getElementById('sceneLayerBar'); if (_sb) _sb.remove(); } catch (_) {}
     rememberBuildView();
     const root = $('#hvStage'); if (root) root.hidden = false;
     const dock = $('#videoP'); if (dock) dock.hidden = false;
@@ -8840,11 +8917,19 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
     pauseHud(); pwOpen(false); closeParamWin(); closeTPPicker();
     stopLobby();
     document.body.classList.remove('hv-on');
+    document.body.classList.remove('v248-hv-on');
+    try {
+      const tbar = document.getElementById('hvTopBar'), bar = document.getElementById('bar');
+      if (tbar && bar && tbar.parentElement !== bar) bar.prepend(tbar);
+    } catch (_) {}
     restoreBuildView();
     const root = $('#hvStage'); if (root) root.hidden = true;
     if (stage) stage.active = false;
     stopAll();
+    st.playing = false; st.recording = false;
     disarm();
+    try { if (typeof disposeSceneOverlays === 'function') disposeSceneOverlays(); } catch (_) {}
+    try { var _sb = document.getElementById('sceneLayerBar'); if (_sb) _sb.remove(); } catch (_) {}
   }
 
   /* ---------- الحفظ مع مشروع البناء ---------- */
@@ -8912,7 +8997,18 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
       proj.fxFiles = Array.isArray(proj.fxFiles) ? proj.fxFiles.map(function (f) {
         return { id: f.id, name: f.name || f.id, text: f.text != null ? String(f.text) : '', folder: f.folder || null };
       }) : [];
-      proj.mediaFiles = Array.isArray(proj.mediaFiles) ? proj.mediaFiles.slice() : [];
+      // v2.89.11: منع تضمين صور/فيديو/صوت في الملف البارمتري — الهيكل فقط
+      const isBlockedMedia = function (m) {
+        if (!m) return true;
+        const mime = String(m.mime || '').toLowerCase();
+        const kind = String(m.kind || m.mediaKind || '').toLowerCase();
+        const name = String(m.name || '').toLowerCase();
+        if (/^image\//.test(mime) || kind === 'image' || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name)) return true;
+        if (/^video\//.test(mime) || kind === 'video' || /\.(mp4|webm|mov|mkv|avi)$/i.test(name)) return true;
+        if (/^audio\//.test(mime) || kind === 'audio' || /\.(mp3|wav|ogg|m4a|aac|flac)$/i.test(name)) return true;
+        return false;
+      };
+      proj.mediaFiles = (Array.isArray(proj.mediaFiles) ? proj.mediaFiles : []).filter(function (m) { return !isBlockedMedia(m); });
       proj.hud = Array.isArray(proj.hud) ? proj.hud : [];
       proj.places = Array.isArray(proj.places) ? proj.places : [];
       proj.groups = Array.isArray(proj.groups) ? proj.groups : [];
@@ -8922,34 +9018,7 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
       if (proj.zoom == null) proj.zoom = (cur && cur.zoom) || 80;
       if (!Array.isArray(proj.animFolders) || !proj.animFolders.length) proj.animFolders = ['عام'];
 
-      // 2) تضمين ملفات الوسائط من مشروع البناء (S.media) لو مش مضمّنة في mediaFiles
-      try {
-        const S = (window.HawaEngineBridge && window.HawaEngineBridge.S) || null;
-        const byId = {};
-        proj.mediaFiles.forEach(function (m) { if (m && m.id) byId[String(m.id)] = m; });
-        if (S && S.media) {
-          const order = Array.isArray(S.mediaOrder) && S.mediaOrder.length ? S.mediaOrder : Object.keys(S.media);
-          for (let i = 0; i < order.length; i++) {
-            const id = order[i];
-            const m = S.media[id];
-            if (!m || !m.data) continue;
-            if (byId[String(id)]) {
-              if (!byId[String(id)].data) byId[String(id)].data = m.data;
-              continue;
-            }
-            const entry = {
-              id: String(id),
-              name: m.name || id,
-              mime: m.mime || 'application/octet-stream',
-              kind: m.kind || null,
-              data: m.data,
-              folder: m.folder || null
-            };
-            proj.mediaFiles.push(entry);
-            byId[String(id)] = entry;
-          }
-        }
-      } catch (_) {}
+      // 2) لا نحقن وسائط البناء (صور/فيديو/صوت) في الملف البارمتري
 
       // 3) تعليم كائنات اللاعب: في التشغيل تظهر بشخصية اللاعب الحالية (إلا لو اتعدّلت في المشهد)
       const playerObjs = [];
@@ -9033,22 +9102,8 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
         }
       };
 
-      let text;
-      try {
-        text = JSON.stringify(payload);
-      } catch (se) {
-        // لو فشل بسبب حجم/دورة: صدّر بدون data URLs الضخمة كمحاولة ثانية
-        try {
-          const slim = JSON.parse(JSON.stringify(payload, function (k, v) {
-            if (k === 'data' && typeof v === 'string' && v.length > 500000) return undefined;
-            return v;
-          }));
-          text = JSON.stringify(slim);
-          tip('⚠ تم تصدير المشهد مع اختصار بعض الوسائط الكبيرة جداً');
-        } catch (se2) {
-          throw se;
-        }
-      }
+      // كل الملفات والوسائط تتصدر كاملة (بدون اختصار)
+      const text = JSON.stringify(payload);
 
       const safeName = String(proj.name || 'hawa-scene').replace(/[^\w\u0600-\u06FF\-]+/g, '_').slice(0, 48) || 'hawa-scene';
       // اسم ثابت الامتداد عشان بارامتر المشهد وملفاتي يتعرفوا بالاسم + المحتوى
@@ -9159,7 +9214,7 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
           <div class="hv-seg hv-seg-util">
             <button type="button" class="hv-btn" id="hvUndo" title="تراجع (Ctrl+Z)" disabled>↶ تراجع</button>
             <button type="button" class="hv-btn" id="hvRedo" title="تقديم (Ctrl+Y)" disabled>↷ تقديم</button>
-            <span class="hv-exp-wrap"><button type="button" class="hv-btn" id="hvExport" title="تصدير المشهد: فيديو أو ملف بارمتري">🎬 تصدير</button><div class="hv-exp-menu" id="hvExportMenu" hidden><button type="button" class="hv-btn" id="hvExpVideo">🎬 فيديو</button><button type="button" class="hv-btn" id="hvExpParam">📄 ملف بارمتري</button></div></span>
+            <button type="button" class="hv-btn" id="hvExport" title="تصدير المشهد كفيديو">🎬 تصدير فيديو</button>
             <button type="button" class="hv-btn" id="hvFocus" title="تركيز على المحدد">🎯</button>
             <button type="button" class="hv-btn" id="hvViewCam" title="اعرض المشهد من عين الكاميرا">👁</button>
             <button type="button" class="hv-btn" id="hvResetView" title="رجوع للمنظور الأساسي">↺</button>
@@ -9216,7 +9271,7 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
           </div>
           <div class="hv-pw-track"><input type="range" id="hvPwSeek" min="0" max="10" step="0.01" value="0" title="الشريط الزمني"></div>
         </div>
-        <div class="hv-empty" id="hvEmpty"><b>Hawa Editor</b></div>
+        <div class="hv-empty" id="hvEmpty"><b>Hawa Video</b></div>
       </div>
       <div id="hvTL">
         <div class="hv-tl-grip" id="hvTlGrip" title="اسحب لأعلى / لأسفل: تكبير أو تصغير نافذة الزمن والطبقات (دبل كليك للرجوع)"><i></i></div>
@@ -9231,8 +9286,7 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
           <button type="button" class="hv-btn" id="hvRew" title="رجوع للبداية">⏮</button>
           <button type="button" class="hv-btn" id="hvPlay" title="تشغيل / إيقاف">▶</button>
           <button type="button" class="hv-btn hv-rec" id="hvRec" title="ريكورد — الوقت واقف، كل تغيير نقطة حمرا (R)">●</button>
-          <button type="button" class="hv-btn" id="hvBake" title="حوّل التسجيل اللي خلص لحركة على الشريط (نقطها تفضل تتعدّل)" disabled>🎞 حوّل لحركة</button>
-          <button type="button" class="hv-btn" id="hvExportAnim" title="تصدير أنيميشن: لازم وضع «🔒 خاص» (جنب خاص محدد) + كائن محدد · ZIP حركة + كائن برمجي">📦 تصدير أنيميشن</button>
+          <button type="button" class="hv-btn" id="hvExportAnim" title="تصدير أنيميشن: لازم وضع «🔒 خاص» (جنب خاص محدد) + كائن محدد · يصدر ملف كائن برمجي + ملف أنيميشن">📦 تصدير أنيميشن</button>
           <span class="hv-sep" style="width:8px"></span>
           <button type="button" class="hv-btn hv-keyadd" id="hvKey" title="إضافة key frame للمحدد (K): الحركة اللي بعده بتبقى تدريجي">➕ key frame</button>
           <button type="button" class="hv-btn danger" id="hvDelKey" title="حذف: الكي أو الحركة المحددة، ولو مفيش الكائن المحدد">🗑 حذف</button>
@@ -10022,7 +10076,9 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
   /* ---------- أحجام قابلة للسحب: عرض القائمة اليسار · ارتفاع نافذة الزمن · مكان «ما تراه الكاميرا» ----------
      كل ده بيتحفظ في localStorage للمحرر بس (مفتاح خاص)، ومش بيلمس البناء */
   const LAYOUT_KEY = 'hawa_video_layout_v1';
-  const LAYOUT = { dockW: 330, tlH: 268, pip: null, frust: true, dockHidden: false, scnHidden: false, pipHidden: false };
+  // على الموبايل قائمة المشهد تبدأ مطوية عشان ما تغطيش المسرح (بتتفتح بالسهم)
+  const IS_PHONE_UI = /Android|iPhone|iPad|iPod|Mobile/i.test((navigator && navigator.userAgent) || '');
+  const LAYOUT = { dockW: 330, tlH: 268, pip: null, frust: true, dockHidden: false, scnHidden: IS_PHONE_UI, pipHidden: false };
   const DOCK_MIN = 220, TL_MIN = 56, TL_DEF = 268, DOCK_DEF = 330;
   function loadLayout() {
     try {
@@ -10072,6 +10128,11 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
   function pipView() { return $('#hvStage .hv-view'); }
   function pipBox() { return $('#hvPipBox'); }
   function pipDefaultPos() {
+    // على الموبايل: أسفل شمال المسرح فوق صف أدوات الكائن (عشان ما يتغطّاش)
+    const v = pipView();
+    if (IS_PHONE_UI && v && v.clientHeight > 200) {
+      return { x: 8, y: Math.max(60, v.clientHeight - 151) };
+    }
     // أسفل شمال المسرح (بعيد عن الأدوات فوق وقائمة المشهد على اليمين)
     return { x: 52, y: 58 };
   }
@@ -10088,6 +10149,8 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
   function pipClamp() {
     const box = pipBox(), v = pipView();
     if (!box || !v) return;
+    // المسرح لسه مخفي (ارتفاعه صفر) — ما نحطّش مكان افتراضي غلط ونحفظه (كان بيحصل على الموبايل)
+    if (!v.clientHeight) return;
     const bw = Math.max(40, box.offsetWidth || 300);
     const bh = Math.max(30, box.offsetHeight || 169);
     const maxX = Math.max(4, v.clientWidth - bw - 4);
@@ -10361,6 +10424,8 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
       const b = document.querySelector('#secs [data-sec="objects"]');
       if (b) b.click();
     });
+    const topP = document.getElementById('hvTopProj');
+    if (topP) topP.addEventListener('click', () => { if (cur) closeProject(); });
     bindLabelGrip();
     loadLayout(); setDockW(LAYOUT.dockW, false); setTlH(LAYOUT.tlH, false); pipClamp();
     applyPanels(false);

@@ -478,9 +478,8 @@ body.lobby-open #btnLobbyBackGames:hover{border-color:#7ff0dc}
 
       <label>الشبكة</label>
       <div class="row net-row" id="netTypeRow">
-        <button type="button" id="ntPeer" class="on">🌐 إنترنت</button>
-        <button type="button" id="ntLan">📡 شبكة محلية</button>
-        <button type="button" id="ntCodes">🔑 تبادل أكواد</button>
+        <button type="button" id="ntLan" class="on">LAN</button>
+        <button type="button" id="ntWifi">أونلاين</button>
       </div>
       <div class="msg" id="netTypeHint"></div>
       <div id="netStatus" class="net-status">
@@ -1023,7 +1022,7 @@ setInterval(() => {
   if (location.protocol === 'file:') {
     const box = document.createElement('div');
     box.style.cssText = 'position:fixed;inset:0;z-index:999999;background:#0b0914ee;color:#f8e9c8;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font:700 16px/1.7 Cairo,Tahoma,sans-serif';
-    box.innerHTML = '<div style="max-width:520px;border:1px solid #5a4a2a;border-radius:16px;padding:28px;background:#12101a"><div style="font-size:28px;margin-bottom:12px">⚠</div><div style="font-size:18px;margin-bottom:10px">لا تفتح الملفات مباشرة</div><div style="opacity:.9;font-weight:600">الأونلاين وتبادل الأكواد <b>لا يشتغلان</b> من file://<br>شغّل <b style="color:#7ff0dc">START_SERVER.bat</b> وافتح الرابط من المتصفح<br><span style="opacity:.7;font-size:13px">(مثل http://127.0.0.1:8765)</span></div></div>';
+    box.innerHTML = '<div style="max-width:520px;border:1px solid #5a4a2a;border-radius:16px;padding:28px;background:#12101a"><div style="font-size:28px;margin-bottom:12px">⚠</div><div style="font-size:18px;margin-bottom:10px">لا تفتح الملفات مباشرة</div><div style="opacity:.9;font-weight:600">الأونلاين <b>لا يشتغل</b> من الملف مباشرة<br>افتح اللعبة من الكمبيوتر أو من الموبايل على نفس الواي فاي</div></div>';
     document.addEventListener('DOMContentLoaded', () => document.body.appendChild(box));
     if (document.body) document.body.appendChild(box);
   }
@@ -1217,12 +1216,16 @@ $('#btnOffPlay').onclick = () => {
 };
 
 /* نوع الشبكة */
-netType = 'peerjs';
+netType = 'lan';
+let netSub = 'lan';
 function setNetType(t) {
-  netType = t;
-  const peer = $('#ntPeer'), lan = $('#ntLan'), codes = $('#ntCodes');
+  const peer = null, lan = $('#ntLan'), codes = null, wifi = $('#ntWifi');
+  if (t === 'wifi') netSub = 'wifi'; else { netSub = 'lan'; }
+  netType = 'lan';
+  if (wifi) wifi.classList.toggle('on', netSub === 'wifi');
+  if (lan) lan.classList.toggle('on', netSub === 'lan');
+  t = 'lan';
   if (peer) peer.classList.toggle('on', t === 'peerjs');
-  if (lan) lan.classList.toggle('on', t === 'lan');
   if (codes) codes.classList.toggle('on', t === 'codes');
   const hint = $('#netTypeHint');
   const lanInfo = $('#lanInfo');
@@ -1253,10 +1256,10 @@ function setNetType(t) {
     });
     fetch('/api/lan/info').then(r => r.json()).then(j => {
       if (!lanInfo || window.__hawaLanNative) return;
-      if (!j || !j.ok) { lanInfo.textContent = 'ℹ مفيش سيرفر محلي على الجهاز ده — للانضمام: اكتب IP الكمبيوتر اللي شغّال START_SERVER. للاستضافة استخدم الكمبيوتر.'; return; }
+      if (!j || !j.ok) { lanInfo.textContent = 'ℹ الكمبيوتر مش شغال — اكتب IP الكمبيوتر أو افتح اللعبة من الكمبيوتر.'; return; }
       const ips = (j.ips || []).join(' · ') || '127.0.0.1';
       lanInfo.textContent = '✔ LAN جاهز · IP: ' + ips + (j.port ? (' · منفذ ' + j.port) : '');
-    }).catch(() => { if (lanInfo && !window.__hawaLanNative && !hawaLanPlugin()) lanInfo.textContent = 'ℹ مفيش سيرفر محلي على الجهاز ده — للانضمام: اكتب IP الكمبيوتر اللي شغّال START_SERVER. للاستضافة استخدم الكمبيوتر.'; });
+    }).catch(() => { if (lanInfo && !window.__hawaLanNative && !hawaLanPlugin()) lanInfo.textContent = 'ℹ الكمبيوتر مش شغال — اكتب IP الكمبيوتر أو افتح اللعبة من الكمبيوتر.'; });
   } else {
     if (hint) hint.textContent = '';
     if (lanInfo) lanInfo.style.display = 'none';
@@ -1520,10 +1523,9 @@ function lanStopRoomPolling() { if (lanPollTimer) { clearInterval(lanPollTimer);
   const sc = $('#btnLanScan'); if (sc) sc.onclick = lanScan;
 })();
 
-$('#ntPeer').onclick = () => setNetType('peerjs');
 $('#ntLan').onclick = () => setNetType('lan');
-$('#ntCodes').onclick = () => setNetType('codes');
-setNetType('peerjs');
+$('#ntWifi').onclick = () => setNetType('wifi');
+setNetType('lan');
 const _setNT = setNetType;
 setNetType = function (t) {
   _setNT(t);
@@ -1536,21 +1538,17 @@ setNetType(netType);
 /* ===== فحص حالة الشبكة + شرح الفرق + كود الدعوة ===== */
 function setChip(id, state, text) { const el = $(id); if (el) { el.dataset.s = state; el.textContent = text; } }
 async function probeNet() {
-  // الإنترنت (سيرفر PeerJS السحابي)
-  setChip('#nsNet', 'wait', '🌐 الإنترنت: بيتفحص…');
-  try {
-    const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 5000);
-    await fetch('https://0.peerjs.com/', { mode: 'no-cors', cache: 'no-store', signal: ac.signal });
-    clearTimeout(tm);
-    setChip('#nsNet', 'ok', '🌐 الإنترنت/PeerJS: متاح');
-  } catch (_) { setChip('#nsNet', 'bad', '🌐 الإنترنت/PeerJS: مش متاح (جرّب LAN أو تبادل الأكواد)'); }
-  // السيرفر المحلي (LAN)
-  if (location.protocol === 'file:') { setChip('#nsLan', 'bad', '📡 LAN: افتح اللعبة من السيرفر (مش من ملف)'); return; }
+  // وضع LAN بس — الهاتف يبان شغال، والكمبيوتر يبان شغال/مش شغال
+  const isPhone = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) || /android|iphone|ipad/i.test(navigator.userAgent || '');
+  // على الكمبيوتر الحالة واحدة بس (الكمبيوتر شغال)، فالشيب التاني بيتخفي عشان ما يتكررش
+  const nn = $('#nsNet'); if (nn) nn.style.display = isPhone ? '' : 'none';
+  if (isPhone) setChip('#nsNet', 'ok', 'الهاتف شغال');
+  if (location.protocol === 'file:') { setChip('#nsLan', 'bad', 'الكمبيوتر مش شغال'); return; }
   try {
     const j = await (await fetch('/api/lan/info', { cache: 'no-store' })).json();
-    if (j && j.ok) setChip('#nsLan', 'ok', '📡 LAN: السيرفر شغال' + ((j.ips && j.ips[0]) ? ' · ' + j.ips[0] : ''));
-    else setChip('#nsLan', 'bad', '📡 LAN: شغّل START_SERVER.bat');
-  } catch (_) { setChip('#nsLan', 'bad', '📡 LAN: شغّل START_SERVER.bat'); }
+    if (j && j.ok) setChip('#nsLan', 'ok', 'الكمبيوتر شغال');
+    else setChip('#nsLan', 'bad', 'الكمبيوتر مش شغال');
+  } catch (_) { setChip('#nsLan', 'bad', 'الكمبيوتر مش شغال'); }
 }
 async function lanJoinUrl() {
   try {
@@ -1563,7 +1561,7 @@ async function lanJoinUrl() {
 }
 function netErrHint(e) {
   const m = String((e && e.message) || e || '');
-  if (netType === 'lan') return m + ' — اتأكد إن START_SERVER.bat شغال وإنك فاتح اللعبة من http://localhost مش من ملف.';
+  if (netType === 'lan') return m + ' — اتأكد إن الكمبيوتر شغال وعلى نفس الواي فاي.';
   if (netType === 'peerjs') return m + ' — لو الإنترنت بطيء جرّب «شبكة محلية» أو «تبادل أكواد».';
   return m;
 }
@@ -1572,7 +1570,7 @@ async function showHostCode(n, rn) {
   const codeEl = $('#hostCode'), help = $('#hostCodeHelp'), inv = $('#hostInvite');
   if (!code) {
     if (codeEl) codeEl.textContent = '⚠ مفيش كود';
-    if (help) { help.className = 'msg err'; help.textContent = 'السيرفر ما رجّعش كود. ' + (netType === 'lan' ? 'تأكد إن START_SERVER.bat شغال.' : 'اتأكد من الإنترنت أو استخدم «تبادل أكواد».'); }
+    if (help) { help.className = 'msg err'; help.textContent = 'الكمبيوتر مش بيرد. تأكد إنه شغال وعلى نفس الواي فاي.'; }
     if (inv) inv.value = '';
     return '';
   }
@@ -1828,7 +1826,10 @@ async function loadLobbyLibraryProgressChoices() {
     box.hidden = true;
     return;
   }
-  if (!(window.hawaDesktop && (window.hawaDesktop.libraryListProgress || window.hawaDesktop.libraryListProgressByGameName))) {
+  const deskLib = !!(window.hawaDesktop && (window.hawaDesktop.libraryListProgress || window.hawaDesktop.libraryListProgressByGameName));
+  // موبايل: التقدم في فولدر اللعبة جوه مجلد قائمة الألعاب (SAF) — نفس المكان اللي الحفظ بيكتب فيه
+  const phoneTgt = (!deskLib && window.HawaDeviceFS && HawaDeviceFS.libTargetFromStorage) ? HawaDeviceFS.libTargetFromStorage() : null;
+  if (!deskLib && !phoneTgt) {
     box.hidden = true;
     return;
   }
@@ -1838,8 +1839,26 @@ async function loadLobbyLibraryProgressChoices() {
     try {
       gid = sessionStorage.getItem('hawa_lib_game_id') || localStorage.getItem('hawa_lib_game_id') || '';
     } catch (_) {}
+    if (phoneTgt) {
+      try {
+        const items = await HawaDeviceFS.listProgressForGame(phoneTgt.uri, phoneTgt.net, phoneTgt.gname);
+        progresses = (items || []).map(function (it) {
+          const fname = String(it.name || '');
+          return { file: fname, name: fname.replace(/\.json$/i, ''), isAuto: fname === '__auto__.json', mtime: it.lastModified || it.mtime || 0 };
+        });
+        // SAF مش بيدّي تاريخ التعديل: وقت التلقائي بييجي من exportedAt جوه الملف
+        const autoIt = progresses.find(function (p) { return p.isAuto && !p.mtime; });
+        if (autoIt) {
+          try {
+            const ad = await HawaDeviceFS.readProgressForGame(phoneTgt.uri, phoneTgt.net, phoneTgt.gname, '__auto__.json');
+            const t = Date.parse(ad && ad.exportedAt);
+            if (t) autoIt.mtime = t;
+          } catch (_) {}
+        }
+      } catch (e) { console.warn('[progress] phone list', e); }
+    }
     // 1) من معرف اللعبة في المكتبة → فولدر progress مباشرة
-    if (gid && window.hawaDesktop.libraryListProgress) {
+    if (deskLib && gid && window.hawaDesktop.libraryListProgress) {
       try {
         const r0 = await window.hawaDesktop.libraryListProgress(gid);
         if (r0 && r0.ok && (r0.progresses || []).length) {
@@ -2172,7 +2191,7 @@ $('#btnDoCreate').onclick = async () => {
   myProgressOk = false;
   myProgressName = '';
   roomPlayers = [{ id: 'host', name: hn, slot: 1, host: true, ready: true, progressOk: false }];
-  $('#createMsg').className='msg'; $('#createMsg').textContent = netType === 'lan' ? 'جاري إنشاء رووم LAN…' : (netType === 'codes' ? 'جاري تجهيز كود العرض…' : 'جاري إنشاء رووم PeerJS…');
+  $('#createMsg').className='msg'; $('#createMsg').textContent = netType === 'lan' ? 'جاري إنشاء رووم LAN…' : (netType === 'codes' ? 'جاري تجهيز كود العرض…' : 'جاري إنشاء رووم أونلاين…');
   try {
     const onPeerJoin = (peer) => {
       const used = new Set(roomPlayers.map(p=>p.slot));
@@ -2290,7 +2309,7 @@ $('#btnDoCreate').onclick = async () => {
       };
       if (netType === 'lan') {
         await lanLoadIps();
-        if (window.__hawaNoLanServer) throw new Error('مش قادر أشغّل سيرفر اللان على الموبايل. اتأكد إنك على واي فاي (أو الهوت سبوت شغال) وإن التطبيق مبني بآخر نسخة (build-android) — أو استخدم PeerJS / تبادل الأكواد.');
+        if (window.__hawaNoLanServer) throw new Error('مش قادر أشغّل سيرفر اللان على الموبايل. اتأكد إنك على واي فاي (أو الهوت سبوت شغال) وإن التطبيق مبني بآخر نسخة (build-android) — أو استخدم أونلاين / تبادل الأكواد.');
         await hawaUnlockLanIce();
         const _cs = $('#lanCreateIpSel');
         const _base = (_cs && _cs.value) || ('http://' + (lanLocalIps[0] || location.hostname) + ':' + (lanLocalPort || location.port));
@@ -2426,7 +2445,7 @@ $('#btnDoJoin').onclick = async () => {
   if (netType === 'lan' && !code) { $('#joinMsg').className='msg err'; $('#joinMsg').textContent='⚠ اختار رووم من القايمة بالأعلى'; return; }
   isHost = false;
   myReady = false;
-  $('#joinMsg').className='msg'; $('#joinMsg').textContent = netType === 'lan' ? 'جاري الانضمام عبر LAN…' : 'جاري الانضمام عبر PeerJS…';
+  $('#joinMsg').className='msg'; $('#joinMsg').textContent = netType === 'lan' ? 'جاري الانضمام عبر LAN…' : 'جاري الانضمام عبر أونلاين…';
   try {
     if (netType === 'lan') await hawaUnlockLanIce();
     const common = {
@@ -3216,13 +3235,21 @@ function goPlay(opts) {
         return;
       }
       const gid = sessionStorage.getItem('hawa_lib_game_id') || localStorage.getItem('hawa_lib_game_id') || '';
-      if (!(window.hawaDesktop && window.hawaDesktop.libraryReadProgress)) {
+      const deskRead = !!(window.hawaDesktop && window.hawaDesktop.libraryReadProgress);
+      const phoneRead = (!deskRead && window.HawaDeviceFS && HawaDeviceFS.libTargetFromStorage) ? HawaDeviceFS.libTargetFromStorage() : null;
+      if (!deskRead && !phoneRead) {
         const m = document.getElementById('lobbyMsg');
         if (m) { m.className = 'msg err'; m.textContent = '⚠ قراءة التقدم غير متاحة'; }
         return;
       }
       try {
-        const r = await window.hawaDesktop.libraryReadProgress(gid, sel.value);
+        let r;
+        if (deskRead) {
+          r = await window.hawaDesktop.libraryReadProgress(gid, sel.value);
+        } else {
+          const d = await HawaDeviceFS.readProgressForGame(phoneRead.uri, phoneRead.net, phoneRead.gname, sel.value);
+          r = { ok: !!d, data: d };
+        }
         if (!r || !r.ok || !r.data) throw new Error((r && r.error) || 'تعذر قراءة الملف');
         const data = r.data;
         const myName = String(
@@ -3471,6 +3498,14 @@ function goPlay(opts) {
         }
       }
     } catch(e){}
+    // موبايل (أوفلاين): التقدم اللي اختاره اللاعب من «ألعابي» اتقري وحُفظ في hawa_lib_progress قبل الانتقال لهنا
+    if(!progress && mode !== 'online' && !(window.hawaDesktop && window.hawaDesktop.libraryPending)){
+      try {
+        var freshP = sessionStorage.getItem('hawa_lib_fresh') === '1' || localStorage.getItem('hawa_lib_fresh') === '1';
+        var rawP = freshP ? '' : (sessionStorage.getItem('hawa_lib_progress') || localStorage.getItem('hawa_lib_progress') || '');
+        if(rawP) progress = JSON.parse(rawP);
+      } catch(e){}
+    }
     if(!data){
       try {
         var s = sessionStorage.getItem('hawa_game') || sessionStorage.getItem('hawa_game_data');
@@ -3520,6 +3555,9 @@ function goPlay(opts) {
         // تأكيد الاسم/النوع فوق بعد أي نقرات تبويب
         setTimeout(function(){ try { applyLibSessionUI('online', data, gameId); } catch(e){} }, 100);
         setTimeout(function(){ try { applyLibSessionUI('online', data, gameId); } catch(e){} }, 500);
+        // موبايل: قائمة التقدم في اللوبي بتتقري من فولدر اللعبة — بنعيد تحميلها بعد ما بيانات المكتبة تكون جاهزة
+        setTimeout(function(){ try { loadLobbyLibraryProgressChoices(); } catch(e){} }, 300);
+        setTimeout(function(){ try { loadLobbyLibraryProgressChoices(); } catch(e){} }, 1200);
       } catch(e){}
       return true;
     }
@@ -3618,7 +3656,8 @@ window.addEventListener('message', function (ev) {
             }
             var net = sessionStorage.getItem('hawa_lib_game_net') || localStorage.getItem('hawa_lib_game_net') || 'offline';
             var gname = sessionStorage.getItem('hawa_lib_game_folder') || sessionStorage.getItem('hawa_lib_game_name') || (p && p.gameName) || 'game';
-            var fn = (p && p.name) || 'progress.json';
+            // التلقائي بياخد نفس اسم الكمبيوتر (__auto__.json) عشان يتقري من نفس المكان
+            var fn = p && p.auto ? '__auto__.json' : ((p && p.name) || 'progress.json');
             await HawaDeviceFS.saveProgressToGame(uri, net, gname, p.data || p, fn);
             try { sessionStorage.setItem('hawa_lib_saved_ok', '1'); } catch (_) {}
             try { ev.source && ev.source.postMessage({ t: 'hawa_save_progress_ok' }, '*'); } catch (_) {}

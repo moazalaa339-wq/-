@@ -45,6 +45,7 @@
 <link rel="stylesheet" href="hawa-video.css">
 <link rel="stylesheet" href="hawa-video-theme.css">
 <link rel="stylesheet" href="hawa-video-pro.css">
+<link rel="stylesheet" href="hawa-video-mobile.css">
 <script src="hawa-fx.js"></script>
 <meta name="theme-color" content="#0b0912">
 <meta name="mobile-web-app-capable" content="yes">
@@ -75,6 +76,7 @@ button[data-proxy="bStorage"], button[data-proxy="bProjUp"],
 .conv-ico{font-size:14px}
 </style>
 <link rel="stylesheet" href="hawa-theme.css">
+<script src="version.js"></script><script>document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('[data-hawa-ver]').forEach(function(e){e.textContent=window.HAWA_VERSION||''});});</script>
 </head>
 <body>
 <!-- تبديل الواجهة على الموبايل في الاختبار النصفي: بناء مؤقت ⇄ اختبار حي — أيقونات مضغوطة غير مشتتة -->
@@ -88,17 +90,18 @@ button[data-proxy="bStorage"], button[data-proxy="bProjUp"],
 <div id="app">
   <header id="bar">
     <div id="hvTopBar" class="hv-top">
+      <button type="button" id="hvTopProj" class="hv-top-btn">⟵ المشاريع</button>
       <button type="button" id="hvTopBuild" class="hv-top-btn">🧱 وضع البناء</button>
     </div>
     <button id="bHome" type="button" class="home-btn" title="الرجوع للرئيسية — نافذة اختيار الوضع">🏠<i>الرئيسية</i></button>
-    <div class="brand"><span class="logo"><img src="logo.png" alt="Hawa"></span><div><b>Hawa</b> Engine<small>v2.82 · بناء</small></div></div>
+    <div class="brand"><span class="logo"><img src="logo.png" alt="Hawa"></span><div><b>Hawa</b> Engine<small>v<span data-hawa-ver></span> · بناء</small></div></div>
 
     <nav class="tabs" id="secs">
       <button data-sec="objects" class="on"><span data-ic="objects"></span>الكائنات</button>
       <button data-sec="prog"><span data-ic="prog"></span>البرمجة</button>
       <button data-sec="sobj"><span data-ic="sobj"></span>الكائنات البرمجية</button>
-      <button data-sec="video" id="secVideo" title="Hawa Editor — المشاهد والكات سين والـ HUD"><span>🎬</span>Hawa Editor</button>
-      <button data-sec="progress" id="secProgress" hidden><span data-ic="save"></span>تقدم</button>
+      <button data-sec="video" id="secVideo" title="Hawa Video — المشاهد والكات سين والـ HUD"><span>🎬</span>Hawa Video</button>
+      <button data-sec="progress" id="secProgress"><span data-ic="save"></span>تقدم</button>
     </nav>
 
     <div class="grow"></div>
@@ -155,7 +158,7 @@ button[data-proxy="bStorage"], button[data-proxy="bProjUp"],
       <button type="button" data-sec="prog"><span data-ic="prog"></span>البرمجة</button>
       <button type="button" data-sec="sobj"><span data-ic="sobj"></span>برمجي</button>
       <button type="button" data-sec="video"><span>🎬</span>Editor</button>
-      <button type="button" data-sec="progress" id="dockSecProgress" hidden><span data-ic="save"></span>تقدم</button>
+      <button type="button" data-sec="progress" id="dockSecProgress"><span data-ic="save"></span>تقدم</button>
     </div>
 
     <div id="catP">
@@ -462,7 +465,8 @@ button[data-proxy="bStorage"], button[data-proxy="bProjUp"],
     <button type="button" id="mSecObjects" data-m-sec="objects" class="on" aria-label="الكائنات"><span>🧱</span><i>كائنات</i></button>
     <button type="button" id="mSecProg" data-m-sec="prog" aria-label="البرمجة"><span>&lt;/&gt;</span><i>برمجة</i></button>
     <button type="button" id="mSecSobj" data-m-sec="sobj" aria-label="كائنات برمجية"><span>⚙</span><i>برمجي</i></button>
-    <button type="button" id="mSecProgress" data-m-sec="progress" hidden aria-label="حفظ التقدم"><span>💾</span><i>تقدم</i></button>
+    <button type="button" id="mSecVideo" data-m-sec="video" aria-label="Hawa Video"><span>🎬</span><i>فيديو</i></button>
+    <button type="button" id="mSecProgress" data-m-sec="progress" aria-label="حفظ التقدم"><span>💾</span><i>تقدم</i></button>
   <button type="button" id="mSideBtn" aria-label="المشهد والخصائص"><span>📋</span><i>مشهد</i></button>
   </div>
   <div class="m-bar-hist" id="mBarHist">
