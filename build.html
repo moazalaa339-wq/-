@@ -672,5 +672,18 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')m.removeAttr
   paint();
 })();
 </script>
+<script>
+/* v2.89.30: عجلة الماوس على شريط الأقسام بتتحرك أفقياً */
+(function () {
+  var secs = document.getElementById('secs');
+  if (!secs) return;
+  secs.addEventListener('wheel', function (e) {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    if (secs.scrollWidth <= secs.clientWidth) return;
+    secs.scrollLeft += e.deltaY;
+    e.preventDefault();
+  }, { passive: false });
+})();
+</script>
 </body>
 </html>

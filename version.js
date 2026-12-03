@@ -1,1 +1,1 @@
-window.HAWA_VERSION = "2.89.14";
+window.HAWA_VERSION = "2.89.13";

@@ -7076,3 +7076,28 @@ body:not(.is-mobile) #bar #secs .rail-group {
   flex-shrink: 0;
 }
 body:not(.is-mobile) #bar #secs .rail-group + .rail-group::before { display: none; }
+
+/* v2.89.30: شريط البناء (كمبيوتر) — كل تبويبات الأقسام (الكائنات، البرمجة، تقدم، Hawa VBC …)
+   في سكرول أفقي واحد داخل #secs، ومفيش تداخل بين الأزرار. */
+body:not(.is-mobile) #bar #secs.tabs {
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  flex-wrap: nowrap !important;
+  align-items: center;
+  gap: 4px;
+  scrollbar-width: thin;
+  scroll-behavior: smooth;
+}
+body:not(.is-mobile) #bar #secs.tabs > button,
+body:not(.is-mobile) #bar #secs.tabs > .rail-group {
+  flex: 0 0 auto !important;
+  min-width: max-content !important;
+  white-space: nowrap !important;
+  margin: 0 !important;
+  position: static !important;
+}
+body:not(.is-mobile) #bar #secs.tabs > button[hidden],
+body:not(.is-mobile) #bar #secs.tabs > button.vr-tab[hidden] { display: none !important; }

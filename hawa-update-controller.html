@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hawa Engine — كنترولر التحديثات</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Tahoma, "Segoe UI", Arial, sans-serif; background: #0d0b10; color: #f1ead8; }
+  header { padding: 18px 22px; border-bottom: 1px solid #2a2433; background: #14101a; }
+  h1 { margin: 0; font-size: 20px; color: #fde68a; }
+  .sub { color: #a89fb8; font-size: 13px; margin-top: 4px; }
+  main { max-width: 860px; margin: 0 auto; padding: 18px; }
+  section { background: #14101a; border: 1px solid #2a2433; border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  h2 { margin: 0 0 10px; font-size: 16px; color: #fbbf24; }
+  label { display: block; font-size: 13px; color: #cfc6dc; margin: 8px 0 4px; }
+  input, select, textarea { width: 100%; padding: 9px 10px; border-radius: 9px; border: 1px solid #3a3346; background: #0d0b10; color: #f1ead8; font: inherit; }
+  textarea { min-height: 60px; }
+  button { padding: 9px 16px; border: 0; border-radius: 9px; background: #fbbf24; color: #1c1005; font-weight: 700; cursor: pointer; font: inherit; }
+  button.alt { background: #2a2433; color: #f1ead8; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row > * { flex: 1 1 auto; }
+  .row > button { flex: 0 0 auto; }
+  .muted { color: #a89fb8; font-size: 12px; }
+  .warn { background: #3a2a0a; border: 1px solid #7c5a10; color: #fde68a; padding: 9px 12px; border-radius: 9px; font-size: 13px; margin-top: 8px; }
+  .ok { color: #86efac; }
+  .bad { color: #fca5a5; }
+  #files { max-height: 220px; overflow: auto; font-size: 12px; background: #0d0b10; border-radius: 9px; padding: 8px; border: 1px solid #2a2433; margin-top: 8px; }
+  #log { background: #0a0809; border: 1px solid #2a2433; border-radius: 9px; padding: 10px; height: 200px; overflow: auto; font: 12px/1.6 Consolas, monospace; white-space: pre-wrap; direction: ltr; text-align: left; }
+  .hidden { display: none; }
+  .zones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .zone { border: 2px dashed #3a3346; border-radius: 12px; padding: 12px; background: #0d0b10; }
+  .zone.over { border-color: #fbbf24; }
+  .zone b { display: block; color: #fde68a; margin-bottom: 8px; }
+  .zone .row { margin-bottom: 6px; }
+  @media (max-width: 640px) { .zones { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hawa Engine — كنترولر التحديثات</h1>
+  <div class="sub">ارفع ملفات المحرك الجديدة → بتتسجل في المستودع → بتتعمل نسخة جديدة → اللاعبين يشوفوا التحديث في البرنامج.</div>
+</header>
+
+<main>
+  <section>
+    <h2>1) الدخول بالتوكن</h2>
+    <label for="token">Personal Access Token</label>
+    <div class="row">
+      <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_… (يتحفظ في الذاكرة بس، مش في ملف)">
+      <button id="btnLogin">دخول</button>
+      <button id="btnLogout" class="alt" disabled>خروج</button>
+    </div>
+    <div class="muted">التوكن محتاج صلاحية <b>Contents: Read and write</b> على المستودع المختار. ما بيتحفظش في أي مكان.</div>
+    <div id="who" class="muted" style="margin-top:8px"></div>
+  </section>
+
+  <section id="secRepo" class="hidden">
+    <h2>2) المستودع</h2>
+    <div class="row">
+      <select id="repoSel"></select>
+      <button id="btnRepos" class="alt">تحديث القائمة</button>
+    </div>
+    <div id="repoInfo" class="muted" style="margin-top:8px"></div>
+    <div id="repoWarn"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="btnDiag" class="alt" disabled>تشخيص المستودع (اختبار الصلاحيات)</button>
+      <button id="btnOpenBulk" class="alt">الشامل</button>
+    </div>
+  </section>
+
+  <section id="secFiles" class="hidden">
+    <h2>3) الملفات اللي هترفع</h2>
+    <div class="zones">
+      <div class="zone" id="zoneEngine">
+        <b>ملفات المحرك</b>
+        <div class="row">
+          <button id="btnPickDir" class="alt">اختيار مجلد المحرك</button>
+          <button id="btnPickFiles" class="alt">اختيار ملفات</button>
+        </div>
+        <div class="muted">أو اسحب الملفات هنا.</div>
+      </div>
+      <div class="zone" id="zoneRelease">
+        <b>ملف الريليس (release.yml)</b>
+        <div class="row">
+          <button id="btnPickWf" class="alt">اختيار release.yml</button>
+          <button id="btnPickWfDir" class="alt">رفع مجلد الريليس</button>
+          <button id="btnWfReset" class="alt">استخدام الملف المدمج</button>
+        </div>
+        <div id="zoneReleaseInfo" class="muted">هيتستخدم الملف المدمج في الكنترولر. لو عندك فولدر .github جاهز اضغط "رفع مجلد الريليس" واختاره.</div>
+      </div>
+    </div>
+    <input id="inpFiles" type="file" multiple class="hidden">
+    <input id="inpDir" type="file" webkitdirectory directory multiple class="hidden">
+    <input id="inpWf" type="file" accept=".yml,.yaml" class="hidden">
+    <input id="inpWfDir" type="file" webkitdirectory directory multiple class="hidden">
+    <div class="row" style="margin-top:8px">
+      <button id="btnClear" class="alt">مسح ملفات المحرك المختارة</button>
+    </div>
+    <div id="fileSummary" class="muted" style="margin-top:8px"></div>
+    <div id="files" class="hidden"></div>
+  </section>
+
+  <section id="secBulk" class="hidden">
+    <h2>الشامل</h2>
+    <div class="muted">اسحب المجلدات والملفات مع بعض على المنطقة اللي تحت، أو اضغط عليها لاختيار ملفات. ده المكان الوحيد اللي بتختار فيه الاتنين مع بعض، لأن نافذة الاختيار في المتصفح بتفتح مجلدات أو ملفات بس. بعد كده اضغط "ابلود". كل حاجة بتترفع زي ما هي (ما بيتشالش حاجة غير node_modules و .git). الرفع ده ما بيعملش إصدار جديد.</div>
+    <div class="row" style="margin-top:8px">
+      <button id="btnBulkClear" class="alt">إفراغ القائمة</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <input id="bulkMsg" placeholder="رسالة الرفع (اختياري)">
+      <button id="btnBulkUpload" disabled>ابلود — رفع الكل للمستودع</button>
+    </div>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px">
+      <input id="chkBulkRoot" type="checkbox" style="width:auto;margin-top:3px">
+      <span>المجلدات اللي بتتضاف محتواها يتحط في جذر المستودع (من غير اسم المجلد)</span>
+    </label>
+    <div id="zoneBulk" class="zone" style="margin-top:8px"><b>اسحب مجلدات وملفات هنا</b></div>
+    <input id="inpBulkFiles" type="file" multiple class="hidden">
+  </section>
+
+  <section id="secPublish" class="hidden">
+    <h2>4) نشر الإصدار</h2>
+    <label for="curVer">الإصدار الحالي في المستودع</label>
+    <input id="curVer" disabled>
+    <label for="newVer">الإصدار (اكتب الرقم اللي انت عايزه)</label>
+    <input id="newVer" placeholder="مثال: 2.90.0">
+    <div id="verHint" class="muted"></div>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px">
+      <input id="chkWf" type="checkbox" style="width:auto;margin-top:3px">
+      <span>ارفع ملف البناء <code>.github/workflows/release.yml</code> مع الرفع. <b>بيتفعّل تلقائي</b> لما تختار مجلد الريليس. التوكن محتاج صلاحية <b>Workflows</b> عشان يكتب في الملف ده، وده مش مفعّل في التوكن غالباً. الأحسن ترفع الملف مرة واحدة من موقع GitHub (انظر التعليمات تحت).</span>
+    </label>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px">
+      <input id="chkClean" type="checkbox" style="width:auto;margin-top:3px">
+      <span>امسح من المستودع أي ملف قديم مش موجود في الرفع ده (ما عدا <code>.github/</code>). استخدمه في أول رفع عشان تنضف المستودع، واطفيه بعد كده.</span>
+    </label>
+    <label for="notes">ملاحظات (بتتكتب في رسالة الـ commit)</label>
+    <textarea id="notes" placeholder="مثال: إصلاح الحفظ وتحسين الأداء"></textarea>
+    <div style="margin-top:12px" class="row">
+      <button id="btnPublish" disabled>رفع ونشر التحديث</button>
+    </div>
+    <div class="muted" style="margin-top:8px">بعد الرفع: الكود بيتسجل في المستودع، وتتعمل نسخة (tag) بالإصدار، وGitHub Actions بيبني ويطلّع نسخة التنصيب. ممكن ياخد 10–15 دقيقة لحد ما تظهر للاعبين.</div>
+  </section>
+
+  <section id="secDelete" class="hidden">
+    <h2>5) حذف من المستودع</h2>
+    <div class="muted">حمّل قائمة الملفات اللي في المستودع، حدد اللي عايز تمسحه، أو امسح المستودع كله. كل حذف بيتسجل كـ commit جديد. الإصدارات القديمة (tags) ما بتتشالش.</div>
+    <div class="row" style="margin-top:8px">
+      <button id="btnDelLoad" class="alt">تحميل قائمة الملفات</button>
+      <button id="btnDelSel" disabled>احذف المحدد</button>
+      <button id="btnDelAll" class="alt" disabled>احذف كل المستودع</button>
+    </div>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px">
+      <input id="chkDelKeepGh" type="checkbox" checked style="width:auto;margin-top:3px">
+      <span>في "احذف كل المستودع": احتفظ بفولدر <code>.github/</code></span>
+    </label>
+    <div class="row" style="margin-top:8px">
+      <input id="delFilter" placeholder="فلتر بالاسم (اختياري)">
+      <button id="btnDelSelAll" class="alt" disabled>تحديد الظاهر</button>
+      <button id="btnDelNone" class="alt" disabled>إلغاء التحديد</button>
+    </div>
+    <div id="delList" style="max-height:340px;overflow:auto;font-size:12px;background:#0d0b10;border:1px solid #2a2433;border-radius:9px;padding:8px;margin-top:8px"></div>
+    <div id="delInfo" class="muted" style="margin-top:6px"></div>
+  </section>
+
+  <section>
+    <h2>السجل</h2>
+    <div id="log"></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  const API = 'https://api.github.com';
+  const WORKFLOW_PATH = '.github/workflows/release.yml';
+  let WF_FILES = [];              // ملفات الريليس اللي هتترفع تحت .github/workflows/ (من مجلد أو ملف)
+  const WORKFLOW_YML = "name: Release Hawa Engine\n\non:\n  push:\n    tags:\n      - 'v*'\n\npermissions:\n  contents: write\n\njobs:\n  windows:\n    name: Windows installer (كمبيوتر)\n    runs-on: windows-latest\n    timeout-minutes: 60\n    steps:\n      - uses: actions/checkout@v4\n\n      - uses: actions/setup-node@v4\n        with:\n          node-version: 20\n\n      # نفس خطوات build.bat بالظبط (مش bash) — عشان الموديلات والتحقق يشتغلوا زي عندك على الجهاز\n      - name: Download hand-tracking models (MediaPipe)\n        run: node get-hand-models.js\n\n      - name: Generate version.js\n        run: node gen-version.js\n\n      - name: Install dependencies\n        run: npm install --no-fund --no-audit\n\n      - name: Set publish target (owner/repo)\n        env:\n          GITHUB_REPOSITORY: ${{ github.repository }}\n        run: node set-publish.js\n\n      - name: Verify build files (includes hand models)\n        run: node verify-build.js\n\n      - name: Build and publish installer\n        env:\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n        run: npx electron-builder --win --publish always\n\n  android:\n    name: Android APK (موبايل)\n    runs-on: ubuntu-latest\n    timeout-minutes: 60\n    steps:\n      - uses: actions/checkout@v4\n\n      - uses: actions/setup-node@v4\n        with:\n          node-version: 20\n\n      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '17'\n\n      - name: Set up Android SDK\n        uses: android-actions/setup-android@v3\n\n      - name: Install Android SDK packages\n        run: |\n          SDKM=\"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager\"\n          if [ ! -x \"$SDKM\" ]; then SDKM=\"$(command -v sdkmanager || true)\"; fi\n          if [ -z \"$SDKM\" ]; then echo \"sdkmanager مش لاقيه — ANDROID_HOME=$ANDROID_HOME\"; exit 1; fi\n          yes | \"$SDKM\" --licenses > /dev/null || true\n          \"$SDKM\" --install \"platforms;android-34\" \"build-tools;34.0.0\" \"platform-tools\"\n\n      - name: Download hand-tracking models (MediaPipe)\n        run: node get-hand-models.js\n\n      - name: Generate version.js\n        run: node gen-version.js\n\n      - name: Restore signing keystore (عشان التحديث يتنصّب فوق القديم)\n        env:\n          DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}\n        run: |\n          if [ -n \"$DEBUG_KEYSTORE_B64\" ]; then\n            mkdir -p \"$HOME/.android\"\n            echo \"$DEBUG_KEYSTORE_B64\" | base64 -d > \"$HOME/.android/debug.keystore\"\n            echo \"تم استخدام المفتاح المحفوظ\"\n          else\n            echo \"تحذير: مفيش secret ANDROID_DEBUG_KEYSTORE_B64 — التحديث ممكن ميتنصّبش فوق القديم\"\n          fi\n\n      - name: Install npm packages\n        run: npm install --no-fund --no-audit\n\n      - name: Set publish target (update-config.json)\n        env:\n          GITHUB_REPOSITORY: ${{ github.repository }}\n        run: node set-publish.js\n\n      - name: Build APK\n        run: node android-build/android-build.js\n\n      - name: Upload APK to the release\n        env:\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n          GH_REPO: ${{ github.repository }}\n        run: |\n          test -f dist-android/HawaEngine-debug.apk || { echo \"APK مش موجود\"; exit 1; }\n          VER=$(node -p \"require('./package.json').version\")\n          cp dist-android/HawaEngine-debug.apk \"dist-android/HawaEngine-$VER.apk\"\n          gh release view \"$GITHUB_REF_NAME\" >/dev/null 2>&1 || gh release create \"$GITHUB_REF_NAME\" --title \"$GITHUB_REF_NAME\" --notes \"Hawa Engine $GITHUB_REF_NAME\"\n          gh release upload \"$GITHUB_REF_NAME\" \"dist-android/HawaEngine-$VER.apk\" --clobber\n\n      - name: Save Gradle reports when the build fails\n        if: failure()\n        uses: actions/upload-artifact@v4\n        with:\n          name: android-build-logs\n          path: |\n            android/app/build/reports/**\n            android/build/reports/**\n            android/.gradle/**/*.log\n            android/app/build/outputs/logs/**\n          if-no-files-found: ignore\n          retention-days: 7\n";
+  const EXCLUDE = /^(node_modules|release|dist|dist-android|android|www|hawa_data|\.git|\.github|scripts|تحميل متطلبات الكامله)(\/|$)|(^|\/)(\.DS_Store|Thumbs\.db)$|^update-config\.json$/i;
+  const MAX_FILE = 50 * 1024 * 1024; // GitHub بيرفض أكبر من 100MB للملف الواحد؛ بنحذر من 50
+
+  let token = '';
+  let me = null;
+  let repos = [];
+  let repo = null;          // { owner, name, branch, private }
+  let curVersion = '';
+  let picked = [];          // [{ path, file }]
+  let repoTree = [];        // ملفات المستودع الحالية (للحذف)
+
+  const $ = (id) => document.getElementById(id);
+
+  function log(msg, cls) {
+    const el = $('log');
+    const line = document.createElement('div');
+    if (cls) line.className = cls;
+    line.textContent = '[' + new Date().toLocaleTimeString('ar-EG') + '] ' + msg;
+    el.appendChild(line);
+    el.scrollTop = el.scrollHeight;
+  }
+
+  async function gh(path, opts) {
+    const o = opts || {};
+    const res = await fetch(API + path, {
+      method: o.method || 'GET',
+      headers: {
+        'Authorization': 'Bearer ' + token,
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(o.body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: o.body ? JSON.stringify(o.body) : undefined,
+    });
+    if (res.status === 204) return null;
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (_) { data = text; }
+    if (!res.ok) {
+      const msg = (data && data.message) ? data.message : ('HTTP ' + res.status);
+      const err = new Error(path + ' → ' + msg);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  function b64FromBuffer(buf) {
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  function decodeB64Utf8(b64) {
+    const bin = atob(String(b64).replace(/\n/g, ''));
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    return new TextDecoder('utf-8').decode(bytes);
+  }
+
+  function bumpPatch(v) {
+    const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v || '');
+    if (!m) return '';
+    return m[1] + '.' + m[2] + '.' + (parseInt(m[3], 10) + 1);
+  }
+
+  function cmpSemver(a, b) {
+    const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
+    for (let i = 0; i < 3; i++) {
+      if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+    }
+    return 0;
+  }
+
+  function fmtSize(n) {
+    if (n > 1024 * 1024) return (n / 1024 / 1024).toFixed(2) + ' MB';
+    if (n > 1024) return (n / 1024).toFixed(1) + ' KB';
+    return n + ' B';
+  }
+
+  /* ---------- 1) الدخول ---------- */
+
+  async function login() {
+    token = $('token').value.trim();
+    if (!token) { log('اكتب التوكن الأول', 'bad'); return; }
+    $('btnLogin').disabled = true;
+    try {
+      me = await gh('/user');
+      $('who').innerHTML = 'دخلت باسم: <b class="ok"></b>';
+      $('who').querySelector('b').textContent = me.login;
+      log('تم الدخول: ' + me.login, 'ok');
+      $('btnLogout').disabled = false;
+      $('secRepo').classList.remove('hidden');
+      await loadRepos();
+    } catch (e) {
+      token = '';
+      log('فشل الدخول: ' + e.message, 'bad');
+    } finally {
+      $('btnLogin').disabled = false;
+    }
+  }
+
+  function logout() {
+    token = ''; me = null; repos = []; repo = null; picked = []; curVersion = '';
+    $('token').value = '';
+    $('who').textContent = '';
+    ['secRepo', 'secFiles', 'secPublish', 'secBulk', 'secDelete'].forEach((id) => $(id).classList.add('hidden'));
+    $('btnLogout').disabled = true;
+    log('خرجت، والتوكن اتمسح من الذاكرة', 'ok');
+  }
+
+  /* ---------- 2) المستودعات ---------- */
+
+  async function loadRepos() {
+    repos = [];
+    let page = 1;
+    while (true) {
+      const batch = await gh('/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member&page=' + page);
+      repos = repos.concat(batch);
+      if (batch.length < 100) break;
+      page++;
+    }
+    const sel = $('repoSel');
+    sel.innerHTML = '';
+    const ph = document.createElement('option');
+    ph.value = ''; ph.textContent = '— اختار مستودع —';
+    sel.appendChild(ph);
+    repos.forEach((r) => {
+      const o = document.createElement('option');
+      o.value = r.full_name;
+      o.textContent = r.full_name + (r.private ? '  (خاص)' : '  (عام)');
+      sel.appendChild(o);
+    });
+    log('المستودعات: ' + repos.length, 'ok');
+  }
+
+  async function pickRepo(full) {
+    repo = null; picked = []; curVersion = '';
+    $('secFiles').classList.add('hidden');
+    $('secPublish').classList.add('hidden');
+    $('secBulk').classList.add('hidden');
+    $('secDelete').classList.add('hidden');
+    repoTree = []; $('delList').innerHTML = ''; $('delInfo').textContent = '';
+    $('repoWarn').innerHTML = '';
+    if (!full) { $('repoInfo').textContent = ''; return; }
+    const info = repos.find((r) => r.full_name === full);
+    const [owner, name] = full.split('/');
+    try {
+      const branch = info.default_branch || 'main';
+      let empty = !!info.empty;
+      if (!empty) {
+        try {
+          await gh('/repos/' + owner + '/' + name + '/git/ref/heads/' + encodeURIComponent(branch));
+        } catch (e) {
+          if (e.status === 404 || e.status === 409) empty = true; else throw e;
+        }
+      }
+      repo = { owner, name, branch, private: !!info.private, full, empty };
+      $('repoInfo').textContent = 'الفرع: ' + branch + ' · ' + (info.private ? 'خاص' : 'عام') +
+        (empty ? ' · المستودع فاضي (أول رفع هيعمل الفرع)' : '');
+      if (info.private) {
+        $('repoWarn').innerHTML = '<div class="warn">المستودع ده <b>خاص</b>. اللاعبين مش هيقدروا ينزلوا التحديث من غير توكن. لازم يكون عام، أو الإصدارات تكون في مستودع عام.</div>';
+      }
+      if (empty) {
+        curVersion = '';
+        $('curVer').value = '(أول إصدار)';
+        $('newVer').value = '1.0.0';
+        const pj = picked.find((x) => x.path === 'package.json');
+        if (pj) pj.file.text().then((t) => { try { const v = JSON.parse(t).version; if (v) { $('newVer').value = v; refreshPublishBtn(); } } catch (_) {} });
+        log('اخترت ' + full + ' — المستودع فاضي، أول رفع هيعمل الفرع ' + branch, 'ok');
+      } else {
+        let pkg = null;
+        try {
+          pkg = await gh('/repos/' + owner + '/' + name + '/contents/package.json?ref=' + encodeURIComponent(branch));
+        } catch (e) { if (e.status !== 404) throw e; }
+        if (pkg) {
+          const json = JSON.parse(decodeB64Utf8(pkg.content));
+          curVersion = json.version || '';
+          $('curVer').value = curVersion;
+          $('newVer').value = bumpPatch(curVersion);
+          log('اخترت ' + full + ' — الإصدار الحالي ' + curVersion, 'ok');
+        } else {
+          // مفيش package.json (المستودع فاضي أو اتمسح كله) — ده طبيعي، بنرفع من الأول
+          repo.empty = true;
+          curVersion = '';
+          $('curVer').value = '(أول رفع — مفيش package.json)';
+          $('newVer').value = '1.0.0';
+          const pj = picked.find((x) => x.path === 'package.json');
+          if (pj) pj.file.text().then((t) => { try { const v = JSON.parse(t).version; if (v) { $('newVer').value = v; refreshPublishBtn(); } } catch (_) {} });
+          log('اخترت ' + full + ' — المستودع فاضي أو مفيهوش package.json، عادي. هنرفع الملفات من الأول', 'ok');
+        }
+      }
+      $('secFiles').classList.remove('hidden');
+      $('secPublish').classList.remove('hidden');
+      $('secBulk').classList.remove('hidden');
+      $('secDelete').classList.remove('hidden');
+      $('btnDiag').disabled = false;
+    } catch (e) {
+      log('تعذر فتح المستودع: ' + e.message, 'bad');
+      repo = null;
+    }
+    refreshPublishBtn();
+  }
+
+  /* ---------- تشخيص ---------- */
+
+  async function diagnose() {
+    if (!repo) return;
+    const base = '/repos/' + repo.owner + '/' + repo.name;
+    const step = async (label, fn) => {
+      try {
+        const r = await fn();
+        log('✔ ' + label + ' — OK', 'ok');
+        return r;
+      } catch (e) {
+        log('✘ ' + label + ' — ' + (e.status || '') + ' ' + e.message, 'bad');
+        return null;
+      }
+    };
+    log('--- بدء التشخيص لـ ' + repo.full + ' ---');
+    const info = await step('معلومات المستودع', () => gh(base));
+    if (info) {
+      log('   full_name: ' + info.full_name + ' | private: ' + info.private + ' | empty: ' + info.empty);
+      log('   صلاحياتك: push=' + (info.permissions && info.permissions.push) + ' | admin=' + (info.permissions && info.permissions.admin), info.permissions && info.permissions.push ? 'ok' : 'bad');
+    }
+    const ref = await step('قراءة الفرع ' + repo.branch, () => gh(base + '/git/ref/heads/' + encodeURIComponent(repo.branch)));
+    if (!ref) return;
+    const commit = await step('قراءة الـ commit', () => gh(base + '/git/commits/' + ref.object.sha));
+    if (!commit) return;
+    const tree = await step('قراءة الـ tree الأساسي', () => gh(base + '/git/trees/' + commit.tree.sha));
+    if (!tree) return;
+    const blob = await step('إنشاء blob تجريبي', () => gh(base + '/git/blobs', { method: 'POST', body: { content: 'diag', encoding: 'utf-8' } }));
+    if (!blob) return;
+    await step('إنشاء tree تجريبي (من غير commit)', () => gh(base + '/git/trees', { method: 'POST', body: { base_tree: commit.tree.sha, tree: [{ path: 'diag.txt', mode: '100644', type: 'blob', sha: blob.sha }] } }));
+    log('--- انتهى التشخيص. ابعت النتيجة دي لو لسه فيه مشكلة ---');
+  }
+
+  /* ---------- 3) الملفات ---------- */
+
+  function setPicked(list) {
+    const seen = new Map();
+    const skipped = [];
+    list.forEach((item) => {
+      const path = item.path.replace(/\\/g, '/').replace(/^\/+/, '');
+      if (!path || EXCLUDE.test(path)) { skipped.push(path); return; }
+      if (item.file.size > MAX_FILE) { skipped.push(path + ' (أكبر من 50MB)'); return; }
+      seen.set(path, item.file);
+    });
+    picked = [...seen.entries()].map(([path, file]) => ({ path, file }))
+      .sort((a, b) => a.path.localeCompare(b.path));
+    renderPicked(skipped);
+    refreshPublishBtn();
+    const pj = picked.find((x) => x.path === 'package.json');
+    if (repo && repo.empty && pj) {
+      pj.file.text().then((t) => { try { const v = JSON.parse(t).version; if (v) { $('newVer').value = v; refreshPublishBtn(); } } catch (_) {} });
+    }
+  }
+
+  function renderPicked(skipped) {
+    const total = picked.reduce((s, x) => s + x.file.size, 0);
+    $('fileSummary').textContent = 'هيترفع ' + picked.length + ' ملف (' + fmtSize(total) + ')' +
+      (skipped.length ? ' · اتعدّى ' + skipped.length + ' ملف (مجلدات بناء/ملفات مستبعدة)' : '');
+    const box = $('files');
+    box.innerHTML = '';
+    picked.forEach((x) => {
+      const d = document.createElement('div');
+      d.textContent = x.path + '   ' + fmtSize(x.file.size);
+      box.appendChild(d);
+    });
+    box.classList.toggle('hidden', picked.length === 0);
+    if (skipped.length) log('اتعدّى: ' + skipped.slice(0, 12).join(', ') + (skipped.length > 12 ? ' …' : ''));
+  }
+
+  function fromFileList(fl, stripFirst) {
+    return Array.from(fl).map((f) => {
+      let p = stripFirst && f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(1).join('/') : (f.webkitRelativePath || f.name);
+      return { path: p, file: f };
+    });
+  }
+
+  /* ---------- 4) النشر ---------- */
+
+  function refreshPublishBtn() {
+    const v = $('newVer').value.trim();
+    const okVer = /^\d+\.\d+\.\d+$/.test(v);   // أي رقم بصيغة x.y.z — حتى لو نفس الإصدار الحالي
+    $('btnPublish').disabled = !(repo && picked.length && okVer && token);
+    $('verHint').textContent = (okVer && curVersion && v === curVersion) ? 'نفس الرقم الحالي — هيتمسح الإصدار القديم ويتعمل بدله من جديد (بيعيد البناء)' : '';
+    $('btnBulkUpload').disabled = !(repo && picked.length && token);
+  }
+
+  async function readBase64(file) {
+    const buf = await file.arrayBuffer();
+    return b64FromBuffer(buf);
+  }
+
+  // لو الإصدار ده موجود قبل كده: بنمسح الـ release والـ tag القديمين ونعمل واحد جديد على الـ commit الجديد
+  async function resetTag(owner, name, tag, sha) {
+    const base = '/repos/' + owner + '/' + name;
+    try {
+      const rel = await gh(base + '/releases/tags/' + encodeURIComponent(tag));
+      if (rel && rel.id) {
+        log('   الإصدار ' + tag + ' موجود — بمسح الـ release القديم …');
+        await gh(base + '/releases/' + rel.id, { method: 'DELETE' });
+      }
+    } catch (e) { if (e.status !== 404) throw e; }
+    try {
+      await gh(base + '/git/refs/tags/' + encodeURIComponent(tag), { method: 'DELETE' });
+      log('   تم مسح الـ tag القديم');
+    } catch (e) { if (e.status !== 404 && e.status !== 422) throw e; }
+    await gh(base + '/git/refs', { method: 'POST', body: { ref: 'refs/tags/' + tag, sha } });
+  }
+
+  async function publish() {
+    const version = $('newVer').value.trim();
+    const notes = $('notes').value.trim();
+    const { owner, name, branch } = repo;
+    const base = '/repos/' + owner + '/' + name;
+    $('btnPublish').disabled = true;
+    try {
+      if (repo.empty) {
+        if (await branchExists()) {
+          log('0/7 الفرع ' + branch + ' موجود — بنرفع فوقه مباشرة');
+        } else {
+          log('0/7 المستودع فاضي — بعمل أول commit عشان الفرع ' + branch + ' يتكوّن …');
+          const boot = picked.find((x) => x.path === 'package.json') || picked[0];
+          const bootContent = await readBase64(boot.file);
+          const bootPath = boot.path.split('/').map(encodeURIComponent).join('/');
+          await gh(base + '/contents/' + bootPath, { method: 'PUT', body: { message: 'Initial commit', content: bootContent, branch } });
+          log('   تم — الفرع ' + branch + ' اتكوّن');
+        }
+        repo.empty = false;
+      }
+      log('1/7 قراءة آخر commit في ' + branch + ' …');
+      const headRef = await gh(base + '/git/ref/heads/' + encodeURIComponent(branch));
+      const parentSha = headRef.object.sha;
+      const parent = await gh(base + '/git/commits/' + parentSha);
+      const baseTree = parent.tree.sha;
+
+      log('2/7 رفع ' + picked.length + ' ملف (blobs) …');
+      const entries = [];
+      const dropWorkflowEntries = () => { for (let i = entries.length - 1; i >= 0; i--) if (String(entries[i].path).startsWith('.github/workflows/')) entries.splice(i, 1); };
+      const CONC = 4;
+      for (let i = 0; i < picked.length; i += CONC) {
+        const slice = picked.slice(i, i + CONC);
+        const shas = await Promise.all(slice.map(async (x) => {
+          const content = await readBase64(x.file);
+          const blob = await gh(base + '/git/blobs', { method: 'POST', body: { content, encoding: 'base64' } });
+          return blob.sha;
+        }));
+        slice.forEach((x, k) => entries.push({ path: x.path, mode: '100644', type: 'blob', sha: shas[k] }));
+        log('   ' + Math.min(i + CONC, picked.length) + ' / ' + picked.length);
+      }
+
+      log('3/7 تحديث رقم الإصدار في package.json …');
+      const uploadedPkg = picked.find((x) => x.path === 'package.json');
+      let pkgText;
+      if (uploadedPkg) {
+        pkgText = await uploadedPkg.file.text();
+      } else {
+        const pkgRes = await gh(base + '/contents/package.json?ref=' + encodeURIComponent(branch));
+        pkgText = decodeB64Utf8(pkgRes.content);
+      }
+      const pkgObj = JSON.parse(pkgText);
+      pkgObj.version = version;
+      const pkgBlob = await gh(base + '/git/blobs', { method: 'POST', body: { content: JSON.stringify(pkgObj, null, 2) + '\n', encoding: 'utf-8' } });
+      // لازم تبقى نسخة واحدة من package.json في الشجرة (المرفوع بيتشال ويتحط المحدّث)
+      for (let i = entries.length - 1; i >= 0; i--) if (entries[i].path === 'package.json') entries.splice(i, 1);
+      entries.push({ path: 'package.json', mode: '100644', type: 'blob', sha: pkgBlob.sha });
+
+      let wfAdded = false;
+      if ($('chkWf').checked) {
+        const wfList = WF_FILES.length ? WF_FILES : [{ path: WORKFLOW_PATH, text: WORKFLOW_YML }];
+        log('   ملاحظة: رفع ملفات الريليس محتاج صلاحية Workflows في التوكن', 'bad');
+        log('   رفع ' + wfList.length + ' ملف ريليس …');
+        try {
+          for (const wf of wfList) {
+            const wfBlob = await gh(base + '/git/blobs', { method: 'POST', body: { content: wf.text, encoding: 'utf-8' } });
+            for (let i = entries.length - 1; i >= 0; i--) if (entries[i].path === wf.path) entries.splice(i, 1);
+            entries.push({ path: wf.path, mode: '100644', type: 'blob', sha: wfBlob.sha });
+          }
+          wfAdded = true;
+        } catch (e) {
+          if (!(e.status === 403 || e.status === 404 || e.status === 422)) throw e;
+          log('   ⚠ التوكن مش مديك صلاحية Workflows — هكمل النشر من غير ملف الريليس', 'bad');
+          dropWorkflowEntries();
+        }
+      }
+
+      if ($('chkClean').checked) {
+        log('   تنظيف: بقرا الملفات الموجودة في المستودع …');
+        const cur = await gh(base + '/git/trees/' + baseTree + '?recursive=1');
+        if (cur.truncated) log('   تحذير: المستودع كبير، الحذف ممكن ما يشملش كل الملفات', 'bad');
+        const uploaded = new Set(entries.map((e) => e.path));
+        let removed = 0;
+        (cur.tree || []).forEach((n) => {
+          if (n.type !== 'blob') return;
+          if (uploaded.has(n.path) || n.path.startsWith('.github/')) return;
+          entries.push({ path: n.path, mode: '100644', type: 'blob', sha: null });   // sha: null = حذف الملف
+          removed++;
+        });
+        log('   هيتمسح ' + removed + ' ملف قديم');
+      }
+
+      log('4/7 إنشاء الشجرة (tree) …');
+      let tree;
+      try {
+        tree = await gh(base + '/git/trees', { method: 'POST', body: { base_tree: baseTree, tree: entries } });
+      } catch (e) {
+        if (!wfAdded || !(e.status === 403 || e.status === 404 || e.status === 422)) throw e;
+        log('   ⚠ GitHub رفض ملف الريليس في الشجرة (صلاحية Workflows) — بكمل من غيره', 'bad');
+        dropWorkflowEntries();
+        wfAdded = false;
+        tree = await gh(base + '/git/trees', { method: 'POST', body: { base_tree: baseTree, tree: entries } });
+      }
+
+      if ($('chkWf').checked && !wfAdded) {
+        let hasWf = false;
+        try { await gh(base + '/contents/' + WORKFLOW_PATH.split('/').map(encodeURIComponent).join('/') + '?ref=' + encodeURIComponent(branch)); hasWf = true; }
+        catch (e) { if (e.status !== 404) throw e; }
+        if (!hasWf) throw new Error('ملف الريليس release.yml مش هيترفع ومش موجود في المستودع. التوكن محتاج صلاحية Workflows (fine-grained: Workflows = Read & write، أو classic: scope workflow). من غيره مش هيتعمل بناء ولا APK، فالنشر اتوقف قبل إنشاء الإصدار.');
+      }
+
+      log('5/7 إنشاء الـ commit …');
+      const msg = 'Release v' + version + (notes ? '\n\n' + notes : '');
+      const commit = await gh(base + '/git/commits', { method: 'POST', body: { message: msg, tree: tree.sha, parents: [parentSha] } });
+
+      log('6/7 تحديث الفرع ' + branch + ' …');
+      await gh(base + '/git/refs/heads/' + encodeURIComponent(branch), { method: 'PATCH', body: { sha: commit.sha, force: false } });
+
+      log('7/7 إنشاء الإصدار v' + version + ' (tag) — ده بيشغّل البناء …');
+      await resetTag(owner, name, 'v' + version, commit.sha);
+
+      curVersion = version;
+      $('curVer').value = version;
+      log('تم ✔ الإصدار v' + version + ' اتبعت. تابع البناء في: https://github.com/' + owner + '/' + name + '/actions', 'ok');
+      if (!wfAdded && $('chkWf').checked) log('⚠ ملف الريليس ما اترفعش من الكنترولر. ارفع release.yml يدوي من GitHub في .github/workflows/release.yml، أو ادّي التوكن صلاحية Workflows.', 'bad');
+    } catch (e) {
+      log('فشل النشر: ' + e.message, 'bad');
+      if (e.status === 422) log('لو الخطأ عن الـ tag: الإصدار ده موجود قبل كده، زوّد الرقم.', 'bad');
+      if (e.status === 404 && $('chkWf').checked) log('الخطأ ده غالباً بسبب ملف البناء: التوكن محتاج صلاحية Workflows، أو اطفي خيار ملف البناء وارفعه من موقع GitHub.', 'bad');
+      if (e.status === 404) log('404 غالباً معناه: اسم المستودع غلط، أو التوكن مفيهوش صلاحية على المستودع ده. افتح المستودع في المتصفح وتأكد من اسمه، وفي التوكن اختار المستودع وفعّل Contents: Read and write.', 'bad');
+      if (e.status === 403) log('403: التوكن مش مسموحله يكتب في المستودع. فعّل Contents: Read and write للتوكن.', 'bad');
+    } finally {
+      refreshPublishBtn();
+    }
+  }
+
+
+  /* ---------- رفع شامل: مجلدات وملفات مع بعض ---------- */
+  const BULK_SKIP = /(^|\/)(node_modules|\.git)(\/|$)/;
+  function bulkRel(p, fromFolder) {
+    return (fromFolder && $('chkBulkRoot').checked) ? p.split('/').slice(1).join('/') : p;
+  }
+  function mergePicked(items) {
+    const map = new Map(picked.map((x) => [x.path, x]));
+    let skipped = 0;
+    items.forEach((it) => {
+      const path = it.path.replace(/\\/g, '/').replace(/^\/+/, '');
+      if (!path || BULK_SKIP.test(path)) { skipped++; return; }
+      if (it.file.size > MAX_FILE) { skipped++; log('اتعدّى (أكبر من 50MB): ' + path, 'bad'); return; }
+      map.set(path, { path, file: it.file });
+    });
+    picked = [...map.values()].sort((a, b) => a.path.localeCompare(b.path));
+    renderPicked([]);
+    if (skipped) log('اتعدّى ' + skipped + ' ملف (node_modules / .git / أكبر من 50MB)');
+    refreshPublishBtn();
+  }
+  function bulkFromInput(fl) {
+    return Array.from(fl).map((f) => {
+      const fromFolder = !!f.webkitRelativePath;
+      return { path: bulkRel(fromFolder ? f.webkitRelativePath : f.name, fromFolder), file: f };
+    });
+  }
+  async function readEntry(entry, prefix, fromFolder, out) {
+    if (entry.isFile) {
+      const file = await new Promise((res, rej) => entry.file(res, rej));
+      out.push({ path: prefix + entry.name, file, fromFolder });
+      return;
+    }
+    if (!entry.isDirectory) return;
+    const reader = entry.createReader();
+    const dirPrefix = prefix + entry.name + '/';
+    let batch;
+    do {
+      batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+      for (const e of batch) await readEntry(e, dirPrefix, true, out);
+    } while (batch.length);
+  }
+  async function handleBulkDrop(dt) {
+    // لازم نقرا الـ entries فوراً (قبل أي await) لأن الـ drop بيتقفل بعد الحدث
+    const entries = Array.from(dt.items || [])
+      .filter((i) => i.kind === 'file' && i.webkitGetAsEntry)
+      .map((i) => i.webkitGetAsEntry())
+      .filter(Boolean);
+    const fallback = entries.length ? [] : Array.from(dt.files || []).map((f) => ({ path: f.name, file: f, fromFolder: false }));
+    const out = [];
+    for (const en of entries) await readEntry(en, '', false, out);
+    mergePicked(fallback.concat(out).map((x) => ({ path: bulkRel(x.path, x.fromFolder), file: x.file })));
+  }
+  $('inpBulkFiles').onchange = (e) => { mergePicked(bulkFromInput(e.target.files)); e.target.value = ''; };
+  $('btnBulkClear').onclick = () => { picked = []; renderPicked([]); refreshPublishBtn(); };
+  const zoneBulk = $('zoneBulk');
+  zoneBulk.addEventListener('click', () => $('inpBulkFiles').click());
+  ['dragenter', 'dragover'].forEach((ev) => zoneBulk.addEventListener(ev, (e) => { e.preventDefault(); zoneBulk.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((ev) => zoneBulk.addEventListener(ev, (e) => { e.preventDefault(); zoneBulk.classList.remove('over'); }));
+  zoneBulk.addEventListener('drop', (e) => {
+    handleBulkDrop(e.dataTransfer).catch((err) => log('فشل قراءة الملفات المسحوبة: ' + err.message, 'bad'));
+  });
+
+  /* ---------- رفع شامل (ابلود): ملفات ومجلدات زي ما هي، من غير إصدار ولا tag ---------- */
+  async function uploadRaw() {
+    if (!repo || !token || !picked.length) return;
+    const { owner, name, branch } = repo;
+    const base = '/repos/' + owner + '/' + name;
+    $('btnBulkUpload').disabled = true;
+    try {
+      const msg = $('bulkMsg').value.trim() || ('Upload ' + picked.length + ' file(s) via controller');
+      if (repo.empty || !(await branchExists())) {
+        log('المستودع فاضي — بعمل أول commit عشان الفرع ' + branch + ' يتكوّن …');
+        const boot = picked[0];
+        const bootPath = boot.path.split('/').map(encodeURIComponent).join('/');
+        await gh(base + '/contents/' + bootPath, { method: 'PUT', body: { message: 'Initial commit', content: await readBase64(boot.file), branch } });
+        repo.empty = false;
+      }
+      const headRef = await gh(base + '/git/ref/heads/' + encodeURIComponent(branch));
+      const parentSha = headRef.object.sha;
+      const parent = await gh(base + '/git/commits/' + parentSha);
+      log('رفع ' + picked.length + ' ملف (ملفات ومجلدات) …');
+      const entries = [];
+      const CONC = 4;
+      for (let i = 0; i < picked.length; i += CONC) {
+        const slice = picked.slice(i, i + CONC);
+        const shas = await Promise.all(slice.map(async (x) => {
+          const blob = await gh(base + '/git/blobs', { method: 'POST', body: { content: await readBase64(x.file), encoding: 'base64' } });
+          return blob.sha;
+        }));
+        slice.forEach((x, k) => entries.push({ path: x.path, mode: '100644', type: 'blob', sha: shas[k] }));
+        log('   ' + Math.min(i + CONC, picked.length) + ' / ' + picked.length);
+      }
+      const tree = await gh(base + '/git/trees', { method: 'POST', body: { base_tree: parent.tree.sha, tree: entries } });
+      const commit = await gh(base + '/git/commits', { method: 'POST', body: { message: msg, tree: tree.sha, parents: [parentSha] } });
+      await gh(base + '/git/refs/heads/' + encodeURIComponent(branch), { method: 'PATCH', body: { sha: commit.sha, force: false } });
+      log('تم ✔ الرفع الشامل اتسجل في ' + branch + ' (' + entries.length + ' ملف)', 'ok');
+      picked = [];
+      $('bulkMsg').value = '';
+      renderPicked([]);
+    } catch (e) {
+      log('فشل الرفع الشامل: ' + e.message, 'bad');
+      if (e.status === 403) log('403: التوكن محتاج Contents: Read and write على المستودع ده.', 'bad');
+    } finally {
+      refreshPublishBtn();
+    }
+  }
+
+  /* ---------- 5) حذف من المستودع ---------- */
+  function updateDelButtons() {
+    const any = repoTree.length > 0;
+    const selCount = document.querySelectorAll('.delcb:checked').length;
+    $('btnDelSel').disabled = selCount === 0;
+    $('btnDelAll').disabled = !any;
+    $('btnDelSelAll').disabled = !any;
+    $('btnDelNone').disabled = selCount === 0;
+    $('delInfo').textContent = any ? ('المحدد: ' + selCount + ' من ' + repoTree.length) : '';
+  }
+  function renderDelList() {
+    const box = $('delList');
+    box.innerHTML = '';
+    repoTree.forEach((n) => {
+      const row = document.createElement('label');
+      row.style.cssText = 'display:flex;gap:6px;direction:ltr;text-align:left;cursor:pointer;margin:1px 0';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.className = 'delcb'; cb.style.width = 'auto';
+      cb.dataset.path = n.path;
+      const sp = document.createElement('span');
+      sp.textContent = n.path;
+      row.append(cb, sp);
+      box.appendChild(row);
+    });
+    applyDelFilter();
+    updateDelButtons();
+  }
+  function applyDelFilter() {
+    const f = $('delFilter').value.trim().toLowerCase();
+    document.querySelectorAll('#delList label').forEach((row) => {
+      const p = row.querySelector('.delcb').dataset.path.toLowerCase();
+      row.style.display = (!f || p.includes(f)) ? '' : 'none';
+    });
+  }
+  async function branchExists() {
+    try {
+      await gh('/repos/' + repo.owner + '/' + repo.name + '/git/ref/heads/' + encodeURIComponent(repo.branch));
+      return true;
+    } catch (e) { if (e.status === 404 || e.status === 409) return false; throw e; }
+  }
+  async function headInfo() {
+    const base = '/repos/' + repo.owner + '/' + repo.name;
+    const ref = await gh(base + '/git/ref/heads/' + encodeURIComponent(repo.branch));
+    const commit = await gh(base + '/git/commits/' + ref.object.sha);
+    return { base, parentSha: ref.object.sha, baseTree: commit.tree.sha };
+  }
+  async function loadDelList() {
+    if (!repo) return;
+    if (!(await branchExists())) {
+      repoTree = []; renderDelList();
+      log('المستودع فاضي — مفيش ملفات تتحذف', 'ok');
+      return;
+    }
+    const h = await headInfo();
+    const t = await gh(h.base + '/git/trees/' + h.baseTree + '?recursive=1');
+    if (t.truncated) log('تحذير: المستودع كبير جداً، القائمة ممكن تكون ناقصة', 'bad');
+    repoTree = (t.tree || []).filter((n) => n.type === 'blob');
+    renderDelList();
+    log('المستودع فيه ' + repoTree.length + ' ملف', 'ok');
+  }
+  async function commitDelete(paths, msg) {
+    const h = await headInfo();
+    const byPath = new Map(repoTree.map((n) => [n.path, n]));
+    const entries = paths.map((p) => ({ path: p, mode: (byPath.get(p) || {}).mode || '100644', type: 'blob', sha: null }));
+    const tree = await gh(h.base + '/git/trees', { method: 'POST', body: { base_tree: h.baseTree, tree: entries } });
+    const commit = await gh(h.base + '/git/commits', { method: 'POST', body: { message: msg, tree: tree.sha, parents: [h.parentSha] } });
+    await gh(h.base + '/git/refs/heads/' + encodeURIComponent(repo.branch), { method: 'PATCH', body: { sha: commit.sha, force: false } });
+  }
+  async function delSelected() {
+    const paths = Array.from(document.querySelectorAll('.delcb:checked')).map((c) => c.dataset.path);
+    if (!paths.length) return;
+    if (!confirm('هيتحذف ' + paths.length + ' ملف من المستودع ' + repo.full + '. متأكد؟')) return;
+    log('بحذف ' + paths.length + ' ملف …');
+    await commitDelete(paths, 'Delete ' + paths.length + ' file(s) via controller');
+    log('تم ✔ الحذف اتسجل كـ commit', 'ok');
+    await loadDelList();
+  }
+  async function delAll() {
+    const keep = $('chkDelKeepGh').checked;
+    const paths = repoTree.map((n) => n.path).filter((p) => !(keep && p.startsWith('.github/')));
+    if (!paths.length) { log('مفيش ملفات تتحذف'); return; }
+    const typed = prompt('ده هيمسح ' + paths.length + ' ملف من ' + repo.full + '.\nللتأكيد اكتب اسم المستودع بالظبط:');
+    if (typed !== repo.full) { log('اتلغى الحذف (الاسم مش متطابق)', 'bad'); return; }
+    log('بمسح ' + paths.length + ' ملف …');
+    await commitDelete(paths, 'Clear repository via controller' + (keep ? ' (kept .github)' : ''));
+    log('تم ✔ المستودع اتمسح', 'ok');
+    await loadDelList();
+  }
+  $('btnDelLoad').onclick = () => loadDelList().catch((e) => log('فشل تحميل القائمة: ' + e.message, 'bad'));
+  $('btnDelSel').onclick = () => delSelected().catch((e) => log('فشل الحذف: ' + e.message, 'bad'));
+  $('btnDelAll').onclick = () => delAll().catch((e) => log('فشل الحذف: ' + e.message, 'bad'));
+  $('delFilter').addEventListener('input', applyDelFilter);
+  $('btnDelSelAll').onclick = () => {
+    document.querySelectorAll('#delList label').forEach((row) => {
+      if (row.style.display !== 'none') row.querySelector('.delcb').checked = true;
+    });
+    updateDelButtons();
+  };
+  $('btnDelNone').onclick = () => { document.querySelectorAll('.delcb').forEach((c) => { c.checked = false; }); updateDelButtons(); };
+  $('delList').addEventListener('change', updateDelButtons);
+
+  /* ---------- ربط الأحداث ---------- */
+
+  $('btnLogin').onclick = login;
+  $('btnLogout').onclick = logout;
+  $('token').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+  $('btnRepos').onclick = () => loadRepos().catch((e) => log('فشل التحديث: ' + e.message, 'bad'));
+  $('repoSel').onchange = (e) => pickRepo(e.target.value);
+  $('btnPickFiles').onclick = () => $('inpFiles').click();
+  $('btnPickDir').onclick = () => $('inpDir').click();
+  $('inpFiles').onchange = (e) => setPicked(fromFileList(e.target.files, false));
+  $('inpDir').onchange = (e) => setPicked(fromFileList(e.target.files, true));
+  $('btnClear').onclick = () => { picked = []; $('inpFiles').value = ''; $('inpDir').value = ''; renderPicked([]); refreshPublishBtn(); };
+  $('newVer').addEventListener('input', refreshPublishBtn);
+  $('btnPublish').onclick = publish;
+  $('btnDiag').onclick = () => diagnose();
+  $('btnOpenBulk').onclick = () => {
+    if (!repo) { log('اختار مستودع الأول', 'bad'); return; }
+    $('secBulk').classList.remove('hidden');
+    $('secBulk').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  $('btnBulkUpload').onclick = () => uploadRaw();
+
+  // منطقة الريليس
+  $('btnPickWf').onclick = () => $('inpWf').click();
+  $('btnWfReset').onclick = () => { WF_FILES = []; $('zoneReleaseInfo').textContent = 'هيتستخدم الملف المدمج في الكنترولر.'; refreshPublishBtn(); };
+  function setWorkflow(file) {
+    file.text().then((t) => {
+      if (!/^name:/m.test(t) || !/on:/m.test(t)) { log('الملف ده مش شكل release.yml صح', 'bad'); return; }
+      WF_FILES = [{ path: WORKFLOW_PATH, text: t }];
+      $('chkWf').checked = true;
+      $('zoneReleaseInfo').textContent = 'هيتستخدم: ' + file.name;
+      log('ملف الريليس: ' + file.name, 'ok');
+      refreshPublishBtn();
+    });
+  }
+  $('inpWf').onchange = (e) => { if (e.target.files[0]) setWorkflow(e.target.files[0]); };
+
+  // رفع مجلد الريليس: بيدور على أي .yml جوه فولدر workflows/ ويحطه في .github/workflows/
+  $('btnPickWfDir').onclick = () => $('inpWfDir').click();
+  $('inpWfDir').onchange = async (e) => {
+    const input = e.target;
+    const list = [];
+    const skipped = [];
+    for (const f of Array.from(input.files || [])) {
+      const rel = (f.webkitRelativePath || f.name).replace(/\\/g, '/');
+      const m = rel.match(/(?:^|\/)workflows\/([^\/]+\.ya?ml)$/i);
+      if (!m) continue;
+      const text = await f.text();
+      if (!/^name:/m.test(text) || !/on:/m.test(text)) { skipped.push(m[1]); continue; }
+      list.push({ path: '.github/workflows/' + m[1], text });
+    }
+    input.value = '';
+    if (!list.length) {
+      log('ملقتش ملفات .yml جوه فولدر workflows في المجلد ده. اختار فولدر .github (اللي جواه workflows).', 'bad');
+      return;
+    }
+    WF_FILES = list;
+    $('chkWf').checked = true;
+    $('zoneReleaseInfo').textContent = 'هيترفع: ' + list.map((x) => x.path).join(' ، ');
+    log('اتقري ' + list.length + ' ملف ريليس: ' + list.map((x) => x.path).join(', '), 'ok');
+    if (skipped.length) log('اتعدّى (شكله مش workflow صح): ' + skipped.join(', '), 'bad');
+    refreshPublishBtn();
+  };
+
+  // السحب والإفلات
+  function wireDrop(zoneId, handler) {
+    const z = $(zoneId);
+    ['dragenter', 'dragover'].forEach((ev) => z.addEventListener(ev, (e) => { e.preventDefault(); z.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach((ev) => z.addEventListener(ev, (e) => { e.preventDefault(); z.classList.remove('over'); }));
+    z.addEventListener('drop', (e) => handler(Array.from(e.dataTransfer.files || [])));
+  }
+  wireDrop('zoneEngine', (files) => {
+    if (!files.length) return;
+    setPicked(files.map((f) => ({ path: f.name, file: f })));
+  });
+  wireDrop('zoneRelease', (files) => {
+    const f = files.find((x) => /\.ya?ml$/i.test(x.name));
+    if (f) setWorkflow(f); else log('اسحب ملف release.yml بس', 'bad');
+  });
+
+  log('جاهز. ادخل التوكن عشان تبدأ.');
+  log('الريليس: فك الـ zip بتاع .github واضغط "رفع مجلد الريليس" واختار فولدر .github — بيتحط تلقائي في .github/workflows/. لو التوكن مفيهوش صلاحية Workflows، ارفعه يدوي من GitHub (Add file ← Create new file).');
+})();
+</script>
+</body>
+</html>
