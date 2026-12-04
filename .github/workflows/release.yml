@@ -20,8 +20,9 @@ jobs:
         with:
           node-version: 20
 
-      - name: Download hand-tracking models (MediaPipe)
-        run: node get-hand-models.js
+      # لا ننزّل نماذج MediaPipe / hand-tracking في الريليس
+      # - name: Download hand-tracking models (MediaPipe)
+      #   run: node get-hand-models.js
 
       - name: Generate version.js
         run: node gen-version.js
@@ -34,7 +35,21 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: node set-publish.js
 
-      - name: Verify build files (includes hand models)
+      - name: Ensure Windows icon (favicon.ico → build/icon.ico)
+        shell: bash
+        run: |
+          mkdir -p build
+          if [ -f favicon.ico ]; then
+            cp favicon.ico build/icon.ico
+            cp favicon.ico icon.ico
+            echo "icon ready: $(wc -c < favicon.ico) bytes"
+          else
+            echo "WARNING: favicon.ico missing"
+          fi
+          # electron-builder يفضّل icon.ico في الجذر أو build/icon.ico
+          ls -la favicon.ico build/icon.ico icon.ico 2>/dev/null || true
+
+      - name: Verify build files
         run: node verify-build.js
 
       - name: Build and publish installer
@@ -74,8 +89,9 @@ jobs:
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" --install "platforms;android-34" "build-tools;34.0.0" "platform-tools"
 
-      - name: Download hand-tracking models (MediaPipe)
-        run: node get-hand-models.js
+      # لا ننزّل نماذج MediaPipe / hand-tracking في ريليس الموبايل
+      # - name: Download hand-tracking models (MediaPipe)
+      #   run: node get-hand-models.js
 
       - name: Generate version.js
         run: node gen-version.js
