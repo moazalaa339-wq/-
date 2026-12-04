@@ -365,6 +365,7 @@
     if (state.phase !== 'ready' || !state.localPath) return;
     var path = state.localPath;
     var tried = false;
+    var errMsg = '';
 
     function openExternal(u) {
       try {
@@ -376,29 +377,56 @@
       try { location.href = u; } catch (_) {}
     }
 
-    // جسر Java الأصلي لو موجود
+    // جسر Java الأصلي (الأكثر موثوقية على أندرويد)
     try {
       if (window.HawaAndroid && typeof window.HawaAndroid.installApk === 'function') {
-        window.HawaAndroid.installApk(path);
+        window.HawaAndroid.installApk(String(path));
+        tried = true;
+      } else if (window.HawaNative && typeof window.HawaNative.installApk === 'function') {
+        window.HawaNative.installApk(String(path));
         tried = true;
       }
-    } catch (_) {}
+    } catch (e) {
+      errMsg = (e && e.message) || String(e);
+    }
 
-    try {
-      var Cap = window.Capacitor;
-      if (!tried && Cap && Cap.Plugins && Cap.Plugins.Filesystem) {
-        // بعض الإصدارات تحتاج content://
-        openExternal(path);
-        tried = true;
+    // لو الجسر رجّع مسار نسبي من Capacitor Filesystem، حوّله لـ URI لو أمكن
+    if (!tried) {
+      try {
+        var Cap = window.Capacitor;
+        var FS = Cap && Cap.Plugins && Cap.Plugins.Filesystem;
+        if (FS && FS.getUri) {
+          FS.getUri({ path: path, directory: 'CACHE' }).then(function (res) {
+            var u = (res && (res.uri || res.filePath)) || path;
+            try {
+              if (window.HawaAndroid && window.HawaAndroid.installApk) window.HawaAndroid.installApk(u);
+              else if (window.HawaNative && window.HawaNative.installApk) window.HawaNative.installApk(u);
+              else openExternal(u);
+            } catch (_) { openExternal(u); }
+          }).catch(function () { openExternal(path); });
+          tried = true;
+        }
+      } catch (e2) {
+        errMsg = errMsg || ((e2 && e2.message) || String(e2));
       }
-    } catch (_) {}
+    }
 
     if (!tried) openExternal(path);
 
-    // منع حلقة التحديث اللانهائية: لو رجعنا لنفس الإصدار بعد التثبيت نمسح pending
     try {
       localStorage.setItem('hawa_last_install_attempt', state.version + '|' + Date.now());
     } catch (_) {}
+
+    // لو مفيش رد من النظام خلال ثواني، نعرض تنبيه للمستخدم
+    setTimeout(function () {
+      if (document.hidden) return; // خرج للتثبيت بنجاح
+      try {
+        if (box) {
+          var sub = box.querySelector('.hmu-sub');
+          if (sub) sub.textContent = 'لو ماظهرش مثبت النظام: فعّل «تثبيت تطبيقات غير معروفة» لتطبيق هوا من إعدادات أندرويد ثم اضغط تحديث الآن مرة أخرى.' + (errMsg ? (' (' + errMsg + ')') : '');
+        }
+      } catch (_) {}
+    }, 2500);
   }
 
   // منع الحلقة: لو حاولنا تثبيت نفس الإصدار من دقايق وما اتغيرش، ما نعرضش ready تلقائي

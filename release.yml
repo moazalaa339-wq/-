@@ -9,24 +9,200 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  windows:
+    name: Windows installer (كمبيوتر)
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      # إزالة أي ملفات hand-tracking / MediaPipe قبل البناء
+      - name: Strip hand-tracking / MediaPipe assets
+        shell: bash
+        run: |
+          set -e
+          rm -rf vendor/mediapipe vendor/hand* models/hand* 2>/dev/null || true
+          rm -rf node_modules/@mediapipe 2>/dev/null || true
+          # أي مجلد أو ملف فيه mediapipe / hand landmarker / wasm tracking
+          find . -type d \( -iname '*mediapipe*' -o -iname '*hand*track*' -o -iname '*hand*land*' \) -prune -exec rm -rf {} + 2>/dev/null || true
+          find . -type f \( \
+            -iname '*hand*landmarker*' -o \
+            -iname '*hand*tracking*' -o \
+            -iname '*mediapipe*' -o \
+            -iname 'hand_landmark*' -o \
+            -iname 'palm_detection*' -o \
+            -iname '*hands*.tflite' -o \
+            -iname '*hands*.task' -o \
+            -iname '*hands*.binarypb' \
+          \) ! -path './.git/*' -delete 2>/dev/null || true
+          # تأكيد إن electron-builder مش هيضم vendor tracking
+          if [ -d vendor ]; then
+            echo "vendor/ موجود — بنفضي محتواه المتعلق بالتتبع فقط"
+            rm -rf vendor/mediapipe vendor/hand* 2>/dev/null || true
+          fi
+          echo "=== hand-tracking assets stripped (Windows) ==="
+          ls -la vendor 2>/dev/null || echo "no vendor/"
 
       - uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      - name: Install dependencies
-        run: npm install
+      # متعمّد: مش بننزّل نماذج MediaPipe / hand-tracking في الريليس
+      # - name: Download hand-tracking models (MediaPipe)
+      #   run: node get-hand-models.js
 
-      - name: Set publish target
+      - name: Generate version.js
+        run: node gen-version.js
+
+      - name: Install dependencies
+        run: npm install --no-fund --no-audit
+
+      - name: Strip hand-tracking again after npm install
+        shell: bash
+        run: |
+          rm -rf node_modules/@mediapipe vendor/mediapipe 2>/dev/null || true
+          find node_modules -type d -iname '*mediapipe*' -prune -exec rm -rf {} + 2>/dev/null || true
+          echo "post-npm strip done"
+
+      - name: Set publish target (owner/repo)
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: node scripts/set-publish.js
+        run: node set-publish.js
+
+      - name: Ensure Windows icon (favicon.ico → build/icon.ico)
+        shell: bash
+        run: |
+          mkdir -p build
+          if [ -f favicon.ico ]; then
+            cp favicon.ico build/icon.ico
+            cp favicon.ico icon.ico
+            echo "icon ready: $(wc -c < favicon.ico) bytes"
+          else
+            echo "WARNING: favicon.ico missing"
+          fi
+          ls -la favicon.ico build/icon.ico icon.ico 2>/dev/null || true
+
+      - name: Verify build files
+        run: node verify-build.js
 
       - name: Build and publish installer
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx electron-builder --win --publish always
+
+  android:
+    name: Android APK (موبايل)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # إزالة أي ملفات hand-tracking / MediaPipe قبل البناء
+      - name: Strip hand-tracking / MediaPipe assets
+        shell: bash
+        run: |
+          set -e
+          rm -rf vendor/mediapipe vendor/hand* models/hand* 2>/dev/null || true
+          rm -rf node_modules/@mediapipe 2>/dev/null || true
+          find . -type d \( -iname '*mediapipe*' -o -iname '*hand*track*' -o -iname '*hand*land*' \) -prune -exec rm -rf {} + 2>/dev/null || true
+          find . -type f \( \
+            -iname '*hand*landmarker*' -o \
+            -iname '*hand*tracking*' -o \
+            -iname '*mediapipe*' -o \
+            -iname 'hand_landmark*' -o \
+            -iname 'palm_detection*' -o \
+            -iname '*hands*.tflite' -o \
+            -iname '*hands*.task' -o \
+            -iname '*hands*.binarypb' \
+          \) ! -path './.git/*' -delete 2>/dev/null || true
+          if [ -d vendor ]; then
+            rm -rf vendor/mediapipe vendor/hand* 2>/dev/null || true
+          fi
+          echo "=== hand-tracking assets stripped (Android) ==="
+          ls -la vendor 2>/dev/null || echo "no vendor/"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Locate preinstalled Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          test -d "$SDK" || { echo "Android SDK مش موجود في $SDK"; exit 1; }
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "Android SDK: $SDK"
+
+      - name: Install Android SDK packages
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKM" ]; then SDKM="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"; fi
+          if [ ! -x "$SDKM" ]; then SDKM="$(command -v sdkmanager || true)"; fi
+          if [ -z "$SDKM" ]; then echo "sdkmanager مش لاقيه — ANDROID_HOME=$ANDROID_HOME"; exit 1; fi
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+
+      # متعمّد: مش بننزّل نماذج MediaPipe / hand-tracking في ريليس الموبايل
+      # - name: Download hand-tracking models (MediaPipe)
+      #   run: node get-hand-models.js
+
+      - name: Generate version.js
+        run: node gen-version.js
+
+      - name: Restore signing keystore (عشان التحديث يتنصّب فوق القديم)
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
+            mkdir -p "$HOME/.android"
+            echo "$DEBUG_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+            echo "تم استخدام المفتاح المحفوظ"
+          else
+            echo "تحذير: مفيش secret ANDROID_DEBUG_KEYSTORE_B64 — التحديث ممكن ميتنصّبش فوق القديم"
+          fi
+
+      - name: Install npm packages
+        run: npm install --no-fund --no-audit
+
+      - name: Strip hand-tracking again after npm install
+        shell: bash
+        run: |
+          rm -rf node_modules/@mediapipe vendor/mediapipe 2>/dev/null || true
+          find node_modules -type d -iname '*mediapipe*' -prune -exec rm -rf {} + 2>/dev/null || true
+          echo "post-npm strip done"
+
+      - name: Set publish target (update-config.json)
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node set-publish.js
+
+      - name: Build APK
+        run: node android-build/android-build.js
+
+      - name: Upload APK to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          test -f dist-android/HawaEngine-debug.apk || { echo "APK مش موجود"; exit 1; }
+          VER=$(node -p "require('./package.json').version")
+          cp dist-android/HawaEngine-debug.apk "dist-android/HawaEngine-$VER.apk"
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Hawa Engine $GITHUB_REF_NAME" || gh release view "$GITHUB_REF_NAME" >/dev/null
+          gh release upload "$GITHUB_REF_NAME" "dist-android/HawaEngine-$VER.apk" --clobber
+
+      - name: Save Gradle reports when the build fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-build-logs
+          path: |
+            android/app/build/reports/**
+            android/build/reports/**
+            android/.gradle/**/*.log
+            android/app/build/outputs/logs/**
+          if-no-files-found: ignore
+          retention-days: 7

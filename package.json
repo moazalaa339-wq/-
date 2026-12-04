@@ -1,7 +1,7 @@
 {
   "name": "hawa-engine",
   "productName": "HawaEngine",
-  "version": "2.89.52",
+  "version": "2.89.53",
   "description": "Hawa Engine - محرك ألعاب مصري",
   "main": "main.js",
   "private": true,
@@ -53,6 +53,7 @@
       "!capacitor.config.json",
       "!build.bat",
       "!vendor/mediapipe/**",
+      "!vendor/**",
       "!GET_HAND_MODELS.*",
       "!get-hand-models.js"
     ],
@@ -70,7 +71,9 @@
       "perMachine": false,
       "installerIcon": "favicon.ico",
       "uninstallerIcon": "favicon.ico",
-      "installerHeaderIcon": "favicon.ico"
+      "installerHeaderIcon": "favicon.ico",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
     },
     "publish": [
       {

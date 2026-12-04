@@ -7,7 +7,7 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const WWW = path.join(ROOT, 'www');
 
-const SKIP_DIRS = new Set(['تحميل متطلبات الكامله', '__pycache__', 'electron', 'dist', 'dist-android', 'release', 'node_modules', 'android', 'android-build', 'native-android', 'android-icons', 'www', 'hawa_data', 'scripts', 'samples', '.git', '.github']);
+const SKIP_DIRS = new Set(['تحميل متطلبات الكامله', '__pycache__', 'electron', 'dist', 'dist-android', 'release', 'node_modules', 'android', 'android-build', 'native-android', 'android-icons', 'www', 'hawa_data', 'scripts', 'samples', 'vendor', '.git', '.github']);
 const SKIP_EXT = new Set(['.bat', '.sh', '.py', '.txt', '.gs', '.md']);
 const SKIP_FILES = new Set(['package.json', 'package-lock.json', 'capacitor.config.json', 'main.js', 'preload-exit.js', 'run-dev.bat']);
 

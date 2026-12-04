@@ -169,21 +169,73 @@ try {
   const xmlDir = path.join(androidDir, 'app', 'src', 'main', 'res', 'xml');
   fs.mkdirSync(xmlDir, { recursive: true });
   const fp = path.join(xmlDir, 'file_paths.xml');
-  if (!fs.existsSync(fp)) {
-    fs.writeFileSync(fp,
-      '<?xml version="1.0" encoding="utf-8"?>\n' +
-      '<paths xmlns:android="http://schemas.android.com/apk/res/android">\n' +
-      '    <cache-path name="cache" path="." />\n' +
-      '    <files-path name="files" path="." />\n' +
-      '    <external-cache-path name="extcache" path="." />\n' +
-      '</paths>\n'
-    );
-  }
+  fs.writeFileSync(fp,
+    '<?xml version="1.0" encoding="utf-8"?>\n' +
+    '<paths xmlns:android="http://schemas.android.com/apk/res/android">\n' +
+    '    <cache-path name="cache" path="." />\n' +
+    '    <files-path name="files" path="." />\n' +
+    '    <external-cache-path name="extcache" path="." />\n' +
+    '    <external-files-path name="extfiles" path="." />\n' +
+    '    <external-path name="external" path="." />\n' +
+    '</paths>\n'
+  );
 } catch (e) {
   console.warn('[android-build] file_paths.xml:', e && e.message);
 }
 
+
 run('npx', ['cap', 'sync', 'android']);
+
+/* ===== بعد cap sync: نثبّت الـ manifest تاني (sync ممكن يرجّع تعديلات) ===== */
+(function hardenManifest() {
+  try {
+    let mx2 = fs.readFileSync(manifest, 'utf8');
+    for (const perm of [
+      'android.permission.INTERNET',
+      'android.permission.ACCESS_NETWORK_STATE',
+      'android.permission.ACCESS_WIFI_STATE',
+      'android.permission.RECORD_AUDIO',
+      'android.permission.MODIFY_AUDIO_SETTINGS',
+      'android.permission.CHANGE_WIFI_MULTICAST_STATE',
+      'android.permission.CHANGE_NETWORK_STATE',
+      'android.permission.CAMERA',
+      'android.permission.REQUEST_INSTALL_PACKAGES'
+    ]) {
+      if (!mx2.includes(perm)) mx2 = mx2.replace('</manifest>', '    <uses-permission android:name="' + perm + '" />\n</manifest>');
+    }
+    /* cleartext HTTP للان المحلي (كتابة IP / اكتشاف الشبكة) */
+    if (!/android:usesCleartextTraffic\s*=\s*"true"/.test(mx2)) {
+      if (/<application\b[^>]*>/.test(mx2)) {
+        mx2 = mx2.replace(/<application\b([^>]*)>/, function (m, attrs) {
+          if (/usesCleartextTraffic/.test(attrs)) {
+            return '<application' + attrs.replace(/android:usesCleartextTraffic\s*=\s*"[^"]*"/, 'android:usesCleartextTraffic="true"') + '>';
+          }
+          return '<application' + attrs + ' android:usesCleartextTraffic="true">';
+        });
+      }
+    }
+    /* FileProvider */
+    if (!mx2.includes('androidx.core.content.FileProvider')) {
+      const providerXml =
+        '        <provider\n' +
+        '            android:name="androidx.core.content.FileProvider"\n' +
+        '            android:authorities="${applicationId}.fileprovider"\n' +
+        '            android:exported="false"\n' +
+        '            android:grantUriPermissions="true">\n' +
+        '            <meta-data\n' +
+        '                android:name="android.support.FILE_PROVIDER_PATHS"\n' +
+        '                android:resource="@xml/file_paths" />\n' +
+        '        </provider>\n';
+      if (mx2.includes('</application>')) mx2 = mx2.replace('</application>', providerXml + '    </application>');
+    }
+    if (!mx2.includes('screenOrientation')) mx2 = mx2.replace('<activity', '<activity\n            android:screenOrientation="fullSensor"');
+    fs.writeFileSync(manifest, mx2);
+    console.log('[android-build] manifest hardened (cleartext + install + FileProvider)');
+  } catch (e) {
+    console.warn('[android-build] hardenManifest', e && e.message);
+  }
+})();
+
 
 /* أيقونة التطبيق من شعار هوا */
 (function installAppIcons() {

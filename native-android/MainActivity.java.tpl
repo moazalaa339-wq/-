@@ -18,6 +18,9 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
+import android.os.Handler;
+import android.os.Looper;
+import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
 /* Hawa Engine — MainActivity (يتولّد تلقائياً من native-android/MainActivity.java.tpl)
@@ -92,16 +95,38 @@ public class MainActivity extends BridgeActivity {
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
                             try {
-                                Uri uri;
-                                String s = pathOrUri;
+                                /* Android 8+: لازم إذن تثبيت من مصادر غير معروفة */
+                                if (Build.VERSION.SDK_INT >= 26) {
+                                    if (!getPackageManager().canRequestPackageInstalls()) {
+                                        try {
+                                            Intent sett = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+                                            sett.setData(Uri.parse("package:" + getPackageName()));
+                                            sett.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                            startActivity(sett);
+                                        } catch (Exception ignore) {}
+                                    }
+                                }
+                                Uri uri = null;
+                                String s = pathOrUri.trim();
                                 if (s.startsWith("content://") || s.startsWith("file://")) {
                                     uri = Uri.parse(s);
                                 } else {
                                     File f = new File(s);
-                                    if (!f.exists()) {
-                                        /* جرّب cache dir */
+                                    if (!f.isAbsolute()) {
+                                        /* Capacitor CACHE غالباً بيرجع اسم ملف فقط */
+                                        File c1 = new File(getCacheDir(), s);
+                                        File c2 = new File(getCacheDir(), new File(s).getName());
+                                        File c3 = new File(getFilesDir(), new File(s).getName());
+                                        if (c1.exists()) f = c1;
+                                        else if (c2.exists()) f = c2;
+                                        else if (c3.exists()) f = c3;
+                                    } else if (!f.exists()) {
                                         File c = new File(getCacheDir(), f.getName());
                                         if (c.exists()) f = c;
+                                    }
+                                    if (!f.exists()) {
+                                        android.util.Log.e("Hawa", "installApk: file not found: " + s);
+                                        return;
                                     }
                                     try {
                                         uri = FileProvider.getUriForFile(
@@ -110,6 +135,7 @@ public class MainActivity extends BridgeActivity {
                                             f
                                         );
                                     } catch (Exception e1) {
+                                        android.util.Log.e("Hawa", "FileProvider fail: " + e1.getMessage());
                                         uri = Uri.fromFile(f);
                                     }
                                 }
@@ -117,6 +143,15 @@ public class MainActivity extends BridgeActivity {
                                 intent.setDataAndType(uri, "application/vnd.android.package-archive");
                                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                                /* امنح صلاحية القراءة لكل التطبيقات اللي ممكن تفتح المثبت */
+                                try {
+                                    java.util.List<android.content.pm.ResolveInfo> resInfoList =
+                                        getPackageManager().queryIntentActivities(intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+                                    for (android.content.pm.ResolveInfo ri : resInfoList) {
+                                        grantUriPermission(ri.activityInfo.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                    }
+                                } catch (Exception ignore) {}
                                 startActivity(intent);
                             } catch (Exception e) {
                                 android.util.Log.e("Hawa", "installApk failed: " + e.getMessage());
@@ -152,9 +187,53 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+
     @Override
     public void onResume() {
         super.onResume();
         ViewCompat.requestApplyInsets(getWindow().getDecorView());
+    }
+
+    /* زر الرجوع في أندرويد: يرجع في الـ WebView / الصفحة السابقة،
+       ولو وصلنا للصفحة الرئيسية (mode-select/index) يقفل التطبيق بشكل طبيعي. */
+    private void setupBackHandler() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                try {
+                    final WebView w = web != null ? web : (getBridge() != null ? getBridge().getWebView() : null);
+                    if (w == null) {
+                        setEnabled(false);
+                        MainActivity.super.onBackPressed();
+                        setEnabled(true);
+                        return;
+                    }
+                    w.evaluateJavascript(
+                        "(function(){try{" +
+                        "var u=(location.href||'').toLowerCase();" +
+                        "var root=/mode-select\\.html|index\\.html|\\/$/.test(u.split('?')[0]);" +
+                        "if(window.__hawaOnBack && window.__hawaOnBack()===true) return 'handled';" +
+                        "if(!root && window.history && history.length>1){history.back();return 'back';}" +
+                        "if(!root){location.href='mode-select.html';return 'home';}" +
+                        "return 'exit';" +
+                        "}catch(e){return 'exit';}})()",
+                        new android.webkit.ValueCallback<String>() {
+                            @Override public void onReceiveValue(String value) {
+                                String v = value == null ? "" : value.replace("\"", "");
+                                if ("exit".equals(v)) {
+                                    setEnabled(false);
+                                    try { MainActivity.super.onBackPressed(); } catch (Exception ignore) { finish(); }
+                                    setEnabled(true);
+                                }
+                            }
+                        }
+                    );
+                } catch (Exception e) {
+                    setEnabled(false);
+                    try { MainActivity.super.onBackPressed(); } catch (Exception ignore) { finish(); }
+                    setEnabled(true);
+                }
+            }
+        });
     }
 }

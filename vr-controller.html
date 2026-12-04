@@ -380,6 +380,27 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden && S.connected) wakeSync(); });
 
+  /* زر الرجوع في أندرويد: لو متصل → قطع الاتصال، وإلا → الصفحة الرئيسية */
+  window.__hawaOnBack = function () {
+    try {
+      if (S.connected) {
+        try { leave(true); } catch (_) {}
+        setMsg('تم قطع الاتصال — تقدر تختار مشروع تاني');
+        return true;
+      }
+      location.href = 'mode-select.html';
+      return true;
+    } catch (_) { return false; }
+  };
+  try {
+    if (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App && Capacitor.Plugins.App.addListener) {
+      Capacitor.Plugins.App.addListener('backButton', function () {
+        if (window.__hawaOnBack && window.__hawaOnBack() === true) return;
+      });
+    }
+  } catch (_) {}
+
+
   /* اهتزاز خفيف عند الضغط */
   function buzz() {
     if (S.settings.haptics && navigator.vibrate) { try { navigator.vibrate(12); } catch (_) {} }
@@ -648,7 +669,12 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
 
   // تشخيص: بيقول بالظبط الكمبيوتر ماوصلش ولا وصل بس مفيش مشاريع مفتوحة
   function diagnose() {
-    setMsg('فشل البحث', true);
+    var typed = (el.addr && el.addr.value || '').trim();
+    if (typed) {
+      setMsg('مافيش مشاريع على ' + typed + ' — تأكد إن صفحة البناء مفتوحة على الكمبيوتر، والاتنين على نفس الواي فاي، والمنفذ 8765', true);
+    } else {
+      setMsg('ما لقيتش مشاريع على الشبكة — اكتب IP الكمبيوتر يدوي أو تأكد إن البناء مفتوح على نفس الواي فاي', true);
+    }
     try { el.addr.focus(); } catch (_) {}
   }
 
@@ -679,6 +705,28 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
     disc.found = {};
     S.rooms = []; S.selCode = null; el.btnConnect.disabled = true;
     renderRooms();
+    var typed = normBase(el.addr && el.addr.value);
+    if (typed) {
+      setMsg('جاري الاتصال بـ ' + typed + '…');
+      var seen = {};
+      getJson(typed + '/api/vr/list', 3500).then(function (j) {
+        if (j && j.sessions) {
+          j.sessions.forEach(function (s) {
+            if (!s || s.phone) return;
+            disc.found[typed + '|' + s.code] = Object.assign({}, s, { base: typed });
+          });
+          renderFound();
+        }
+        if (!Object.keys(disc.found).length) {
+          setMsg('وصلنا لـ ' + typed + ' بس مفيش مشاريع مفتوحة — افتح صفحة البناء على الكمبيوتر', true);
+        }
+      }).catch(function () {
+        setMsg('مش قادر أوصل لـ ' + typed + ' — تأكد من الـ IP والمنفذ وإن الواي فاي واحد', true);
+      }).then(function () {
+        discover(true);
+      });
+      return;
+    }
     discover(false);
   }
 

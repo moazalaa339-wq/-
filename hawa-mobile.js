@@ -70,6 +70,18 @@
     if (!document.hidden) syncImmersive();
   });
   window.hawaSetImmersive = setImmersive;   /* تقدر تناديها من أي سكريبت (مثلاً أثناء تشغيل لعبة جوه build.html) */
+  /* زر الرجوع الافتراضي (لو الصفحة معرّفاش __hawaOnBack) */
+  if (typeof window.__hawaOnBack !== 'function') {
+    window.__hawaOnBack = function () {
+      try {
+        var f = (location.pathname.split('/').pop() || '').toLowerCase();
+        if (/mode-select|index/.test(f)) return false; // اخرج من التطبيق
+        location.href = 'mode-select.html';
+        return true;
+      } catch (_) { return false; }
+    };
+  }
+
 
   /* ---------- انتقال خروج للـ WebView القديم ---------- */
   var hasVT = false;

@@ -283,15 +283,22 @@ function install() {
   // يقفل البرنامج ويثبت ويعيد الفتح تلقائياً
   try {
     setStatus({ state: 'installing', message: 'جاري تثبيت التحديث… سيتم إغلاق المحرك وإعادة فتحه.' });
-    // isSilent=false, isForceRunAfter=true
+    // isSilent=true → المثبت يشتغل في الخلفية بدون واجهة
+    // isForceRunAfter=true → بعد ما يخلص التثبيت المحرك يفتح لوحده
     setTimeout(() => {
       try {
-        au.quitAndInstall(false, true);
+        // true, true = silent + force run after install
+        au.quitAndInstall(true, true);
       } catch (e) {
-        console.warn('[updater] quitAndInstall', e);
-        try { app.quit(); } catch (_) {}
+        console.warn('[updater] quitAndInstall silent failed, retry non-silent', e);
+        try {
+          au.quitAndInstall(false, true);
+        } catch (e2) {
+          console.warn('[updater] quitAndInstall', e2);
+          try { app.quit(); } catch (_) {}
+        }
       }
-    }, 400);
+    }, 500);
     return { ok: true };
   } catch (e) {
     return { ok: false, reason: (e && e.message) || String(e) };
