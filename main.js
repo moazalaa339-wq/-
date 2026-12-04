@@ -297,12 +297,8 @@ let exitConfirmBusy = false;
 let allowAppQuit = false;
 
 let splashWindow = null;
-let modeWindow = null;      // اختيار الوضع
-let projectsWindow = null;  // قائمة المشاريع
-let gamesWindow = null;     // قائمة الألعاب العادية
-let myGamesWindow = null;   // ألعابي
-let buildWindow = null;     // البناء الكبير
-let playWindow = null;      // التشغيل الكبير
+let appWindow = null;       // النافذة الوحيدة لكل المحرك
+let appRole = '';           // الوضع الحالي: mode/projects/mygames/store/build/play
 /** آخر نافذة عمل كبيرة (للتوافق مع كود IPC اللي بيستخدم mainWindow) */
 let mainWindow = null;
 
@@ -641,9 +637,10 @@ async function showExitConfirm(parentWin) {
 function attachCloseGuard(win, opts) {
   if (!win || win._hawaCloseGuard) return;
   win._hawaCloseGuard = true;
-  const isWork = !!(opts && opts.work); // بناء / لعب
   win.on('close', async (ev) => {
     if (intentionalClose || quitting || allowAppQuit) return;
+    // الحماية بس للنافذة الوحيدة وهي في وضع بناء/لعب
+    const isWork = (win === appWindow) && (appRole === 'build' || appRole === 'play');
     if (!isWork) {
       return;
     }
@@ -651,7 +648,7 @@ function attachCloseGuard(win, opts) {
     try { win.show(); win.focus(); } catch (_) {}
 
     // نافذة اللعب: X = رجوع لصفحة ألعابي (مش قفل المحرك كله)
-    const isPlay = (win === playWindow);
+    const isPlay = (appRole === 'play');
     if (isPlay) {
       try {
         await win.webContents.executeJavaScript(`(function(){
@@ -704,33 +701,29 @@ function attachCloseGuard(win, opts) {
 
 function wireExternal(win) {
   const own = () => ownOrigin();
+  const isInternal = (u) => u.startsWith(own()) || u.startsWith('http://127.0.0.1:') || u.startsWith('http://localhost:');
   win.webContents.setWindowOpenHandler(({ url, frameName }) => {
     const u = String(url || '');
     const name = String(frameName || '');
-    if (name === 'hawaPlayView' || u === '' || u === 'about:blank' || u.indexOf('about:blank') === 0) {
+    // نافذة اختبار اللعب المصغّرة داخل البناء (ميزة قديمة بتفتحها engine.js)
+    if (name === 'hawaPlayView') {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
           width: 960, height: 600, minWidth: 480, minHeight: 320,
           title: 'اختبار — Hawa Engine', autoHideMenuBar: true,
           backgroundColor: '#08060f', icon: iconPath(),
-          parent: (buildWindow && !buildWindow.isDestroyed()) ? buildWindow : undefined,
+          parent: (appWindow && !appWindow.isDestroyed()) ? appWindow : undefined,
           webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false }
         }
       };
     }
-    // روابط داخلية: افتح في نفس نوع النافذة المناسبة
-    if (u.startsWith(own()) || u.startsWith('http://127.0.0.1:') || u.startsWith('http://localhost:')) {
-      try {
-        if (/\/build\.html/i.test(u)) openBuildWindow(u);
-        else if (/\/play\.html/i.test(u)) openPlayWindow(u);
-        else if (/\/projects\.html/i.test(u)) openProjectsWindow(u);
-        else if (/\/my-games\.html/i.test(u)) openMyGamesWindow(u);
-        else if (/\/game\.html|\/games/i.test(u)) openGamesWindow(u);
-        else if (/\/index\.html/i.test(u)) openModeWindow(u);
-        else if (mainWindow && !mainWindow.isDestroyed()) mainWindow.loadURL(u);
-        else if (win && !win.isDestroyed()) win.loadURL(u);
-      } catch (_) {}
+    // أي رابط داخلي (window.open / target=_blank) → نفس النافذة الوحيدة، مش نافذة جديدة
+    if (isInternal(u)) {
+      try { if (roleFromUrl(u)) showPage(u); else if (win === appWindow && !win.isDestroyed()) win.loadURL(u); } catch (_) {}
+      return { action: 'deny' };
+    }
+    if (u === '' || u === 'about:blank' || u.indexOf('about:blank') === 0) {
       return { action: 'deny' };
     }
     if (/^https?:/i.test(u)) {
@@ -740,38 +733,15 @@ function wireExternal(win) {
   });
   try {
     win.webContents.on('will-navigate', (e, url) => {
-      const o = own();
-      if (url.startsWith(o) || url.startsWith('http://127.0.0.1:') || url.startsWith('http://localhost:')) {
-        // لو الصفحة بتحاول تروح لدور مختلف → نافذة جديدة بالحجم المناسب
+      if (isInternal(url)) {
+        // الصفحة بتروح لوضع تاني → نغيّر الوضع في نفس النافذة (حجم + صفحة)
+        if (win !== appWindow) return;
         try {
-          if (/\/build\.html/i.test(url) && win !== buildWindow) {
-            e.preventDefault(); openBuildWindow(url); return;
-          }
-          if (/\/play\.html/i.test(url) && win !== playWindow) {
-            e.preventDefault(); openPlayWindow(url); return;
-          }
-          if (/\/projects\.html/i.test(url) && win !== projectsWindow) {
-            e.preventDefault(); openProjectsWindow(url);
-            try { if (win === modeWindow) { safeDestroy(modeWindow); modeWindow = null; } } catch (_) {}
-            return;
-          }
-          if (/\/my-games\.html/i.test(url) && win !== myGamesWindow) {
+          const role = roleFromUrl(url);
+          const redirected = /\/game\.html|\/games(\?|\/|$)/i.test(url) && role === 'mygames';
+          if (role && (role !== appRole || redirected)) {
             e.preventDefault();
-            // من اللعب/الجيم: حوّل نفس النافذة لصفحة ألعابي (من غير طبقات)
-            if (win === playWindow || win === gamesWindow || win === buildWindow) {
-              convertWindowToMyGames(win, url.replace(/^https?:\/\/[^/]+/, '') || '/my-games.html?desktop=1');
-            } else {
-              openMyGamesWindow(url);
-            }
-            return;
-          }
-          if (/\/(game\.html|games)/i.test(url) && win !== gamesWindow && win !== myGamesWindow) {
-            e.preventDefault(); openGamesWindow(url);
-            try { if (win === modeWindow) { safeDestroy(modeWindow); modeWindow = null; } } catch (_) {}
-            return;
-          }
-          if (/\/index\.html/i.test(url) && win !== modeWindow) {
-            e.preventDefault(); openModeWindow(url); return;
+            showPage(url);
           }
         } catch (_) {}
         return;
@@ -799,13 +769,6 @@ function basePrefs() {
   };
 }
 
-function destroyWin(refName) {
-  try {
-    const w = ({ splashWindow, modeWindow, projectsWindow, gamesWindow, myGamesWindow, buildWindow, playWindow })[refName];
-    // evaluated below
-  } catch (_) {}
-}
-
 function safeDestroy(win) {
   try {
     if (win && !win.isDestroyed()) {
@@ -815,35 +778,6 @@ function safeDestroy(win) {
     }
   } catch (_) {}
 }
-
-/** اقفل كل النوافذ ما عدا الدور المطلوب — منع التراكم */
-function closeAllExcept(keep) {
-  const map = {
-    splash: () => splashWindow,
-    mode: () => modeWindow,
-    projects: () => projectsWindow,
-    games: () => gamesWindow,
-    mygames: () => myGamesWindow,
-    build: () => buildWindow,
-    play: () => playWindow
-  };
-  for (const [k, get] of Object.entries(map)) {
-    if (k === keep) continue;
-    try {
-      const w = get();
-      if (w && !w.isDestroyed()) {
-        if (k === 'splash') { safeDestroy(w); splashWindow = null; }
-        else if (k === 'mode') { safeDestroy(w); modeWindow = null; }
-        else if (k === 'projects') { safeDestroy(w); projectsWindow = null; }
-        else if (k === 'games') { safeDestroy(w); gamesWindow = null; }
-        else if (k === 'mygames') { safeDestroy(w); myGamesWindow = null; }
-        else if (k === 'build') { safeDestroy(w); buildWindow = null; }
-        else if (k === 'play') { safeDestroy(w); playWindow = null; }
-      }
-    } catch (_) {}
-  }
-}
-
 
 /** شارة أيقونة شريط المهام حسب وضع الصفحة (ويندوز) */
 function overlayIconPath(kind) {
@@ -979,244 +913,152 @@ function openSplashWindow() {
   return splashWindow;
 }
 
-/** اختيار الوضع — أكبر شوية من التحميل */
-function openModeWindow(urlPath) {
-  const pathUrl = urlPath || '/index.html?desktop=1&intro=1';
-  if (modeWindow && !modeWindow.isDestroyed()) {
-    loadIn(modeWindow, pathUrl);
-    modeWindow.show(); modeWindow.focus();
-    mainWindow = modeWindow;
-    try { closeAllExcept('mode'); } catch (_) {}
-    return modeWindow;
+/* =====================================================================
+   نافذة واحدة فقط (Single Window)
+   المحرك كله بيشتغل في BrowserWindow واحدة (appWindow). التنقل بين
+   الرئيسية / المشاريع / البناء / اللعب / ألعابي / المتجر = تغيير صفحة
+   + حجم النافذة في نفس النافذة. مفيش أي نافذة تانية بتتفتح أبداً.
+   ===================================================================== */
+const ROLE_PRESETS = {
+  mode:     { w: 780,  h: 560, minW: 780,  minH: 560, fixed: true,  maximize: false, title: 'اختيار الوضع', overlay: 'home' },
+  projects: { w: 620,  h: 520, minW: 520,  minH: 420, fixed: false, maximize: false, title: 'المشاريع',    overlay: 'build' },
+  mygames:  { w: 1280, h: 860, minW: 960,  minH: 640, fixed: false, maximize: true,  title: 'ألعابي',      overlay: 'games' },
+  store:    { w: 1280, h: 860, minW: 960,  minH: 640, fixed: false, maximize: true,  title: 'المتجر',      overlay: 'store' },
+  build:    { w: 1400, h: 900, minW: 1024, minH: 680, fixed: false, maximize: true,  title: 'البناء',      overlay: 'build' },
+  play:     { w: 1400, h: 900, minW: 1024, minH: 680, fixed: false, maximize: true,  title: 'اللعب',       overlay: 'play' }
+};
+
+/** تحديد الدور (الوضع) من الرابط */
+function roleFromUrl(url) {
+  const u = String(url || '').toLowerCase().split('#')[0];
+  if (/\/build\.html/.test(u)) return 'build';
+  if (/\/play\.html/.test(u)) return 'play';
+  if (/\/projects\.html/.test(u)) return 'projects';
+  if (/\/store\.html/.test(u)) return 'store';
+  if (/\/my-games\.html/.test(u)) return 'mygames';
+  if (/\/game\.html|\/games(\?|\/|$)/.test(u)) {
+    // قائمة الألعاب العادية ملغاة — إلا جلسة المكتبة/الأونلاين (لوبي)
+    return (/[?&]lib=1/.test(u) || /[?&]auto=/.test(u)) ? 'play' : 'mygames';
   }
-  modeWindow = createSizedWindow({
-    width: 780, height: 560, minWidth: 780, minHeight: 560,
-    resizable: false,
-    maximizable: false,
-    minimizable: true,
-    closable: true,
-    frame: false,
-    title: 'Hawa Engine — اختيار الوضع',
-    backgroundColor: '#0b0912'
-  });
-  modeWindow.on('closed', () => {
-    modeWindow = null;
-    // لو قفل اختيار الوضع ومفيش نوافذ تانية → خروج
-    setTimeout(() => {
-      if (!quitting && BrowserWindow.getAllWindows().length === 0) {
-        allowAppQuit = true; quitting = true;
-        try { if (hawa) hawa.stop(); } catch (_) {}
-        app.quit();
-      }
-    }, 200);
-  });
-  loadIn(modeWindow, pathUrl);
-  mainWindow = modeWindow;
-  closeAllExcept('mode');
-  return modeWindow;
+  if (/\/index\.html|\/splash/.test(u)) return 'mode';
+  return '';
 }
 
-/** مشاريع — نافذة صغيرة */
-function openProjectsWindow(urlPath) {
-  const pathUrl = urlPath || '/projects.html?desktop=1';
-  if (projectsWindow && !projectsWindow.isDestroyed()) {
-    loadIn(projectsWindow, pathUrl);
-    projectsWindow.show(); projectsWindow.focus();
-    mainWindow = projectsWindow;
-    try { closeAllExcept('projects'); } catch (_) {}
-    return projectsWindow;
-  }
-  projectsWindow = createSizedWindow({
-    width: 620, height: 520, minWidth: 520, minHeight: 420,
-    title: 'Hawa Engine — المشاريع',
-    backgroundColor: '#0b0912'
-  });
-  projectsWindow.on('closed', () => { projectsWindow = null; });
-  loadIn(projectsWindow, pathUrl);
-  mainWindow = projectsWindow;
-  closeAllExcept('projects');
-  return projectsWindow;
-}
-
-/** قائمة الألعاب العادية */
-function openGamesWindow(urlPath) {
-  let pathUrl = urlPath || '/games?desktop=1';
-  // قائمة الألعاب العادية ملغاة — إلا جلسة ألعابي (lib=1)
-  if (!/[?&]lib=1/.test(pathUrl) && !/auto=/.test(pathUrl)) {
-    return openMyGamesWindow('/my-games.html?desktop=1');
-  }
-  // أخفِ ألعابي قبل إظهار أي نافذة تانية
+/** ظبّط حجم/سلوك النافذة الوحيدة حسب الدور */
+function applyRole(win, role) {
+  const p = ROLE_PRESETS[role];
+  if (!win || win.isDestroyed() || !p) return;
+  appRole = role;
+  try { win.setTitle('Hawa Engine — ' + p.title); } catch (_) {}
+  try { if (win.isFullScreen()) win.setFullScreen(false); } catch (_) {}
   try {
-    if (myGamesWindow && !myGamesWindow.isDestroyed()) {
-      try { myGamesWindow.hide(); } catch (_) {}
-      try { myGamesWindow.setOpacity(0); } catch (_) {}
+    win.setResizable(true);
+    win.setMaximizable(true);
+    win.setMinimumSize(p.minW, p.minH);
+    if (p.maximize) {
+      if (!win.isMaximized()) win.maximize();
+    } else {
+      if (win.isMaximized()) win.unmaximize();
+      win.setSize(p.w, p.h);
+      win.center();
+      // بعد الـ unmaximize ممكن الحجم يتأخر لحظة — ثبّته تاني
+      setTimeout(() => {
+        try {
+          if (win.isDestroyed() || appRole !== role) return;
+          if (!win.isMaximized()) { win.setSize(p.w, p.h); win.center(); }
+          if (p.fixed) { win.setResizable(false); win.setMaximizable(false); }
+        } catch (_) {}
+      }, 90);
+      if (p.fixed) { win.setResizable(false); win.setMaximizable(false); }
     }
   } catch (_) {}
-  if (gamesWindow && !gamesWindow.isDestroyed()) {
-    loadIn(gamesWindow, pathUrl);
-    gamesWindow.show(); gamesWindow.focus();
-    try { gamesWindow.maximize(); } catch (_) {}
-    mainWindow = gamesWindow;
-    try { closeAllExcept('games'); } catch (_) {}
-    return gamesWindow;
-  }
-  gamesWindow = createSizedWindow({
-    width: 1280, height: 860, minWidth: 960, minHeight: 640,
-    title: 'Hawa Engine — الألعاب',
-    backgroundColor: '#0b0912',
-    maximize: true
-  });
-  gamesWindow.on('closed', () => { gamesWindow = null; });
-  loadIn(gamesWindow, pathUrl);
-  mainWindow = gamesWindow;
-  closeAllExcept('games');
-  return gamesWindow;
+  try { setWindowModeOverlay(win, p.overlay); } catch (_) {}
 }
 
-/** ألعابي — صفحة منفصلة (index للألعاب) */
-function openStoreWindow(urlPath) {
-  const pathUrl = urlPath || '/store.html?desktop=1';
-  const full = pathUrl.startsWith('http') ? pathUrl : (ownOrigin() + pathUrl);
-  intentionalClose = true;
-  for (const key of ['play', 'build', 'games']) {
-    try {
-      const w = ({ play: playWindow, build: buildWindow, games: gamesWindow })[key];
-      if (w && !w.isDestroyed() && w !== myGamesWindow) {
-        try { w.destroy(); } catch (_) {}
-      }
-      if (key === 'play') playWindow = null;
-      if (key === 'build') buildWindow = null;
-      if (key === 'games') gamesWindow = null;
-    } catch (_) {}
-  }
-  if (myGamesWindow && !myGamesWindow.isDestroyed()) {
-    try { myGamesWindow.loadURL(full); } catch (_) {}
-    try { myGamesWindow.setTitle('Hawa Engine — المتجر'); } catch (_) {}
-    try { setWindowModeOverlay(myGamesWindow, 'store'); } catch (_) {}
-    try { myGamesWindow.show(); myGamesWindow.focus(); if (!myGamesWindow.isMaximized()) myGamesWindow.maximize(); } catch (_) {}
-    mainWindow = myGamesWindow;
-    setTimeout(() => { if (!quitting) intentionalClose = false; }, 400);
-    return myGamesWindow;
-  }
-  myGamesWindow = createSizedWindow({
-    width: 1280, height: 860, minWidth: 960, minHeight: 640,
-    title: 'Hawa Engine — المتجر',
+/** أنشئ النافذة الوحيدة لو مش موجودة */
+function ensureAppWindow(role) {
+  if (appWindow && !appWindow.isDestroyed()) return appWindow;
+  const p = ROLE_PRESETS[role] || ROLE_PRESETS.mode;
+  appWindow = createSizedWindow({
+    width: p.w, height: p.h, minWidth: p.minW, minHeight: p.minH,
+    title: 'Hawa Engine — ' + p.title,
     backgroundColor: '#0b0912',
-    maximize: true
+    maximize: !!p.maximize
   });
-  myGamesWindow.on('closed', () => { myGamesWindow = null; });
-  try { myGamesWindow.loadURL(full); } catch (_) {}
-  mainWindow = myGamesWindow;
-  setTimeout(() => { if (!quitting) intentionalClose = false; }, 400);
-  return myGamesWindow;
+  appWindow.on('closed', () => { appWindow = null; appRole = ''; if (mainWindow && mainWindow.isDestroyed && mainWindow.isDestroyed()) mainWindow = null; });
+  mainWindow = appWindow;
+  appWindow._hawaFresh = true;
+  return appWindow;
 }
 
-function openMyGamesWindow(urlPath) {
-  const pathUrl = urlPath || '/my-games.html?desktop=1';
-  const full = pathUrl.startsWith('http') ? pathUrl : (ownOrigin() + pathUrl);
-
-  function revive(w) {
-    try {
-      if (!w || w.isDestroyed()) return;
-      try { w.setOpacity(1); } catch (_) {}
-      try { w.setSkipTaskbar(false); } catch (_) {}
-      try { w.show(); } catch (_) {}
-      try { w.focus(); } catch (_) {}
-      try { w.moveTop(); } catch (_) {}
-      try { if (!w.isMaximized()) w.maximize(); } catch (_) {}
-      try { w.setTitle('Hawa Engine — ألعابي'); } catch (_) {}
-      try { setWindowModeOverlay(w, 'games'); } catch (_) {}
-    } catch (_) {}
-  }
-
-  // لو الاستدعاء من نافذة اللعب/الجيم نفسها → حوّلها لصفحة ألعابي (نفس النافذة، من غير طبقات)
-  // ده الحل الجذري اللي يمنع مشكلة الطبقات
-  try {
-    // يتظبط من IPC اللي بيمرر sender
-  } catch (_) {}
-
-  // اقفل نوافذ العمل التانية
-  intentionalClose = true;
-  for (const key of ['play', 'build', 'games']) {
-    try {
-      const w = ({ play: playWindow, build: buildWindow, games: gamesWindow })[key];
-      if (w && !w.isDestroyed() && w !== myGamesWindow) {
-        try { w.destroy(); } catch (_) {}
-      }
-      if (key === 'play') playWindow = null;
-      if (key === 'build') buildWindow = null;
-      if (key === 'games') gamesWindow = null;
-    } catch (_) {}
-  }
-
-  if (myGamesWindow && !myGamesWindow.isDestroyed()) {
-    try { myGamesWindow.loadURL(full); } catch (_) {}
-    revive(myGamesWindow);
-    mainWindow = myGamesWindow;
-    try { closeAllExcept('mygames'); } catch (_) {}
-    revive(myGamesWindow);
-    setTimeout(() => { if (!quitting) intentionalClose = false; }, 400);
-    return myGamesWindow;
-  }
-
-  myGamesWindow = createSizedWindow({
-    width: 1280, height: 860, minWidth: 960, minHeight: 640,
-    title: 'Hawa Engine — ألعابي',
-    backgroundColor: '#0b0912',
-    maximize: true
-  });
-  myGamesWindow.on('closed', () => { myGamesWindow = null; });
-  try { myGamesWindow.loadURL(full); } catch (_) {}
-  mainWindow = myGamesWindow;
-  try { closeAllExcept('mygames'); } catch (_) {}
-  revive(myGamesWindow);
-  setTimeout(() => { if (!quitting) intentionalClose = false; }, 400);
-  return myGamesWindow;
-}
-
-/** حوّل نافذة حالية لصفحة ألعابي (نفس الـ BrowserWindow) */
-function convertWindowToMyGames(win, urlPath) {
-  let pathUrl = urlPath || '/my-games.html?desktop=1';
-  // كسر الكاش عشان قائمة الألعاب تتحدّث
-  if (pathUrl.indexOf('t=') === -1) {
-    pathUrl += (pathUrl.indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now();
-  }
-  if (pathUrl.indexOf('desktop=') === -1) {
-    pathUrl += (pathUrl.indexOf('?') >= 0 ? '&' : '?') + 'desktop=1';
-  }
-  const full = pathUrl.startsWith('http') ? pathUrl : (ownOrigin() + pathUrl);
-  if (!win || win.isDestroyed()) return openMyGamesWindow('/my-games.html?desktop=1&t=' + Date.now());
-  intentionalClose = true;
-  if (win === playWindow) playWindow = null;
-  if (win === gamesWindow) gamesWindow = null;
-  if (win === buildWindow) buildWindow = null;
-  myGamesWindow = win;
-  mainWindow = win;
-  try { win.setTitle('Hawa Engine — ألعابي'); } catch (_) {}
-  try { win.setOpacity(1); } catch (_) {}
-  try { win.show(); win.focus(); win.moveTop(); } catch (_) {}
-  try { if (!win.isMaximized()) win.maximize(); } catch (_) {}
-  // أوقف الشبكة قبل مغادرة صفحة اللعب عشان الخروج يبان للزملاء
+/** لو كنا في صفحة لعب: ابعت "خروج" للزملاء وأوقف الشبكة/الصوت */
+function leavePlayPage(win) {
   try {
     win.webContents.executeJavaScript(`(function(){
       try { window.__hawaIntentionalLeave = true; } catch(e){}
+      try { if (document.pointerLockElement) document.exitPointerLock(); } catch(e){}
       try { if (typeof NetMP !== 'undefined' && NetMP) { try{NetMP.announceLeave()}catch(e1){} try{NetMP.stop()}catch(e2){} } } catch(e){}
       try { if (typeof VoiceChat !== 'undefined' && VoiceChat && VoiceChat.destroy) VoiceChat.destroy(); } catch(e){}
       return true;
-    })()`).catch(function(){});
+    })()`).catch(function () {});
   } catch (_) {}
-  try {
-    [playWindow, buildWindow, gamesWindow].forEach(function (w) {
-      if (w && !w.isDestroyed() && w !== win) {
-        try { intentionalClose = true; w.destroy(); } catch (_) {}
-      }
-    });
-    playWindow = null; buildWindow = null; gamesWindow = null;
-  } catch (_) {}
+}
+
+/**
+ * الدالة الوحيدة اللي بتعرض أي صفحة: نفس النافذة دايماً.
+ * @param urlPath  مسار أو رابط كامل
+ * @param forcedRole  اختياري — يتجاهل التحديد من الرابط
+ */
+function showPage(urlPath, forcedRole) {
+  let url = String(urlPath || '/index.html?desktop=1&intro=1');
+  const full0 = url.startsWith('http') ? url : (ownOrigin() + (url.charAt(0) === '/' ? '' : '/') + url);
+  let role = forcedRole || roleFromUrl(full0) || appRole || 'mode';
+  let full = full0;
+  // game.html العادي (من غير lib/auto) → ألعابي
+  if (!forcedRole && /\/game\.html|\/games(\?|\/|$)/i.test(full0) && role === 'mygames') {
+    full = ownOrigin() + '/my-games.html?desktop=1&t=' + Date.now();
+  }
+  const fresh = !(appWindow && !appWindow.isDestroyed());
+  const win = ensureAppWindow(role);
+  const prevRole = appRole;
+  const leavingPlay = !fresh && prevRole === 'play' && role !== 'play';
+  intentionalClose = false;
+  if (leavingPlay) leavePlayPage(win);
+  applyRole(win, role);
+  mainWindow = win;
+  const doLoad = () => {
+    try { if (!win.isDestroyed()) win.loadURL(full); } catch (_) {}
+  };
+  // لحظة قصيرة عشان "خروج اللاعب" يتبعت قبل ما الصفحة تتغيّر
+  if (leavingPlay) setTimeout(doLoad, 80); else doLoad();
+  if (!fresh) {
+    try { win.setOpacity(1); } catch (_) {}
+    try { win.setSkipTaskbar(false); } catch (_) {}
+    try { win.show(); win.focus(); } catch (_) {}
+  }
+  return win;
+}
+
+/* أسماء قديمة محفوظة (IPC والنداءات القديمة) — كلها بتروح لنفس النافذة */
+function openModeWindow(urlPath)     { return showPage(urlPath || '/index.html?desktop=1&intro=1', 'mode'); }
+function openProjectsWindow(urlPath) { return showPage(urlPath || '/projects.html?desktop=1', 'projects'); }
+function openStoreWindow(urlPath)    { return showPage(urlPath || '/store.html?desktop=1', 'store'); }
+function openMyGamesWindow(urlPath)  { return showPage(urlPath || '/my-games.html?desktop=1', 'mygames'); }
+function openBuildWindow(urlPath)    { return showPage(urlPath || '/build.html?desktop=1', 'build'); }
+function openPlayWindow(urlPath)     { return showPage(urlPath || '/play.html?desktop=1', 'play'); }
+function openGamesWindow(urlPath) {
+  const u = urlPath || '/games?desktop=1';
+  if (!/[?&]lib=1/.test(u) && !/auto=/.test(u)) return openMyGamesWindow('/my-games.html?desktop=1');
+  return showPage(u, 'play');
+}
+/** رجوع لصفحة ألعابي (نفس النافذة) */
+function convertWindowToMyGames(_win, urlPath) {
+  let pathUrl = urlPath || '/my-games.html?desktop=1';
+  if (pathUrl.indexOf('t=') === -1) pathUrl += (pathUrl.indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now();
+  if (pathUrl.indexOf('desktop=') === -1) pathUrl += (pathUrl.indexOf('?') >= 0 ? '&' : '?') + 'desktop=1';
+  const win = showPage(pathUrl, 'mygames');
   try {
     win.webContents.once('did-finish-load', () => {
-      try { win.show(); win.focus(); win.moveTop(); } catch (_) {}
-      // إجبار تحديث قائمة الألعاب بعد الرجوع
       try {
         win.webContents.executeJavaScript(`(function(){
           try {
@@ -1225,87 +1067,13 @@ function convertWindowToMyGames(win, urlPath) {
             setTimeout(function(){ try { if (typeof refreshList === 'function') refreshList(); } catch(e){} }, 1200);
           } catch(e){}
           return true;
-        })()`).catch(function(){});
+        })()`).catch(function () {});
       } catch (_) {}
     });
   } catch (_) {}
-  // حمّل بعد لحظة قصيرة عشان announceLeave يتبعت
-  setTimeout(function () {
-    try { win.loadURL(full); } catch (_) {
-      try { win.loadURL(ownOrigin() + '/my-games.html?desktop=1&t=' + Date.now()); } catch (__) {}
-    }
-  }, 80);
-  // أطول شوية عشان التحويل من اللوبي/اللعب مايتحسبش إغلاق ويقفل المحرك
-  setTimeout(() => { if (!quitting) intentionalClose = false; }, 2000);
   return win;
 }
 
-/** نافذة البناء الكبيرة الرسمية */
-function openBuildWindow(urlPath) {
-  const pathUrl = urlPath || '/build.html?desktop=1';
-  if (buildWindow && !buildWindow.isDestroyed()) {
-    loadIn(buildWindow, pathUrl);
-    buildWindow.show(); buildWindow.focus();
-    try { buildWindow.maximize(); } catch (_) {}
-    mainWindow = buildWindow;
-    try { closeAllExcept('build'); } catch (_) {}
-    return buildWindow;
-  }
-  buildWindow = createSizedWindow({
-    width: 1400, height: 900, minWidth: 1024, minHeight: 680,
-    title: 'Hawa Engine — البناء',
-    backgroundColor: '#06050a',
-    maximize: true,
-    work: true
-  });
-  buildWindow.on('closed', () => { buildWindow = null; if (mainWindow === buildWindow) mainWindow = modeWindow; });
-  loadIn(buildWindow, pathUrl);
-  mainWindow = buildWindow;
-  closeAllExcept('build');
-  return buildWindow;
-}
-
-/** نافذة التشغيل الكبيرة */
-function openPlayWindow(urlPath) {
-  const pathUrl = urlPath || '/play.html?desktop=1';
-  // أخفِ كل الطبقات الخلفية قبل اللعب — منع وميض القوائم/البناء
-  try {
-    [myGamesWindow, gamesWindow, modeWindow, projectsWindow, buildWindow].forEach(function (w) {
-      if (w && !w.isDestroyed()) {
-        try { w.hide(); } catch (_) {}
-        try { w.setOpacity(0); } catch (_) {}
-      }
-    });
-  } catch (_) {}
-  if (playWindow && !playWindow.isDestroyed()) {
-    try {
-      playWindow.setResizable(true);
-      playWindow.setMaximizable(true);
-      playWindow.setMinimumSize(1024, 680);
-      if (!playWindow.isMaximized()) playWindow.maximize();
-    } catch (_) {}
-    loadIn(playWindow, pathUrl);
-    try { playWindow.setOpacity(1); } catch (_) {}
-    playWindow.show(); playWindow.focus();
-    try { if (!playWindow.isMaximized()) playWindow.maximize(); } catch (_) {}
-    mainWindow = playWindow;
-    try { closeAllExcept('play'); } catch (_) {}
-    return playWindow;
-  }
-  playWindow = createSizedWindow({
-    width: 1400, height: 900, minWidth: 1024, minHeight: 680,
-    title: 'Hawa Engine — اللعب',
-    backgroundColor: '#06050a',
-    maximize: true,
-    work: true
-  });
-  playWindow.on('closed', () => { playWindow = null; });
-  loadIn(playWindow, pathUrl);
-  mainWindow = playWindow;
-  try { setTimeout(() => { if (playWindow && !playWindow.isDestroyed() && !playWindow.isMaximized()) playWindow.maximize(); }, 50); } catch (_) {}
-  closeAllExcept('play');
-  return playWindow;
-}
 
 function setSplashProgress(p, msg) {
   try {
@@ -1394,97 +1162,30 @@ function registerIpc() {
     } catch (_) { return { ok: false }; }
   });
 
-  ipcMain.handle('mode:openSelect', (e) => {
+  ipcMain.handle('mode:openSelect', () => {
     try {
-      const pathUrl = '/index.html?desktop=1&intro=1&t=' + Date.now();
-      const full = ownOrigin() + pathUrl;
-      intentionalClose = true;
-      const sender = BrowserWindow.fromWebContents(e.sender);
-
-      // مهم: متقفلش النافذة الحالية — حوّلها لصفحة اختيار الوضع (عشان المحرك متقفلش)
-      if (sender && !sender.isDestroyed()) {
-        try {
-          if (sender === buildWindow) buildWindow = null;
-          if (sender === playWindow) playWindow = null;
-          if (sender === gamesWindow) gamesWindow = null;
-          if (sender === myGamesWindow) myGamesWindow = null;
-          if (sender === projectsWindow) projectsWindow = null;
-        } catch (_) {}
-        modeWindow = sender;
-        mainWindow = sender;
-        try { sender.setTitle('Hawa Engine — اختيار الوضع'); } catch (_) {}
-        try {
-          if (sender.isMaximized()) sender.unmaximize();
-          sender.setResizable(false);
-          sender.setMaximizable(false);
-          sender.setMinimumSize(780, 560);
-          sender.setSize(780, 560);
-          sender.center();
-        } catch (_) {}
-        try { sender.setOpacity(1); sender.show(); sender.focus(); sender.moveTop(); } catch (_) {}
-        try {
-          sender.loadURL(full);
-        } catch (_) {
-          try { loadIn(sender, pathUrl); } catch (__) {}
-        }
-        // اقفل أي نوافذ تانية بس سيّب النافذة دي
-        try {
-          [playWindow, buildWindow, gamesWindow, myGamesWindow, projectsWindow, splashWindow].forEach(function (w) {
-            if (w && !w.isDestroyed() && w !== sender) {
-              try { intentionalClose = true; w.destroy(); } catch (_) {}
-            }
-          });
-          playWindow = null; buildWindow = null; gamesWindow = null;
-          myGamesWindow = null; projectsWindow = null; splashWindow = null;
-        } catch (_) {}
-        setTimeout(() => { if (!quitting) intentionalClose = false; }, 600);
-        return { ok: true, same: true };
-      }
-
-      // مفيش sender: افتح نافذة اختيار الوضع عادي
-      openModeWindow(pathUrl);
-      setTimeout(() => { if (!quitting) intentionalClose = false; }, 600);
-      return { ok: true };
+      // نفس النافذة الوحيدة → صفحة اختيار الوضع
+      openModeWindow('/index.html?desktop=1&intro=1&t=' + Date.now());
+      return { ok: true, same: true };
     } catch (err) {
-      try {
-        intentionalClose = true;
-        openModeWindow('/index.html?desktop=1&intro=1&t=' + Date.now());
-        setTimeout(() => { if (!quitting) intentionalClose = false; }, 600);
-        return { ok: true, fallback: true };
-      } catch (e2) {
-        return { ok: false, error: String(err && err.message || err) };
-      }
+      return { ok: false, error: String(err && err.message || err) };
     }
   });
-  ipcMain.handle('mode:openMyGames', (e) => {
+  ipcMain.handle('mode:openMyGames', () => {
     try {
-      /* v2.89.48: من نافذة اللعب/اللوبي حوّل نفس النافذة بدل ما تقفلها وتفتح جديدة (كانت بتقفل المحرك كله) */
-      try {
-        const snd = e && e.sender ? BrowserWindow.fromWebContents(e.sender) : null;
-        if (snd && !snd.isDestroyed() && snd !== myGamesWindow && snd !== modeWindow) {
-          convertWindowToMyGames(snd, '/my-games.html?desktop=1&t=' + Date.now());
-          return { ok: true, same: true };
-        }
-      } catch (_) {}
-      openMyGamesWindow('/my-games.html?desktop=1');
-      return { ok: true };
+      convertWindowToMyGames(null, '/my-games.html?desktop=1&t=' + Date.now());
+      return { ok: true, same: true };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
   });
-  // رجوع من اللعب → صفحة ألعابي (نفس النافذة = من غير طبقات)
-  ipcMain.handle('play:returnMyGames', (e) => {
+  // رجوع من اللعب → صفحة ألعابي (نفس النافذة)
+  ipcMain.handle('play:returnMyGames', () => {
     try {
-      const sender = BrowserWindow.fromWebContents(e.sender);
-      if (sender && !sender.isDestroyed()) {
-        convertWindowToMyGames(sender, '/my-games.html?desktop=1&t=' + Date.now());
-        return { ok: true, same: true };
-      }
-      openMyGamesWindow('/my-games.html?desktop=1');
-      return { ok: true, same: false };
+      convertWindowToMyGames(null, '/my-games.html?desktop=1&t=' + Date.now());
+      return { ok: true, same: true };
     } catch (err) {
-      try { openMyGamesWindow('/my-games.html?desktop=1'); return { ok: true, fallback: true }; }
-      catch (e2) { return { ok: false, error: String(err && err.message || err) }; }
+      return { ok: false, error: String(err && err.message || err) };
     }
   });
   ipcMain.handle('mode:openPlay', () => {
@@ -2870,12 +2571,6 @@ function registerIpc() {
         if (progressData) fs.writeFileSync(ppAll, JSON.stringify(progressData), 'utf8');
         else if (fs.existsSync(ppAll)) fs.rmSync(ppAll, { force: true });
       } catch (_) {}
-      try {
-        if (myGamesWindow && !myGamesWindow.isDestroyed()) {
-          try { myGamesWindow.hide(); } catch (_) {}
-          try { myGamesWindow.setOpacity(0); } catch (_) {}
-        }
-      } catch (_) {}
       // أونلاين: لازم يعدّي على لوبي الرومات (إنشاء/انضمام) مش يدخل اللعب على طول
       if (mode === 'online') {
         try {
@@ -3069,7 +2764,7 @@ async function start() {
 
   // 2) نافذة اختيار الوضع (أكبر شوية) — اقفل التحميل
   openModeWindow('/index.html?desktop=1&intro=1&t=' + Date.now());
-  await waitLoadWin(modeWindow, 10000);
+  await waitLoadWin(appWindow, 10000);
   try { safeDestroy(splashWindow); splashWindow = null; } catch (_) {}
 }
 
