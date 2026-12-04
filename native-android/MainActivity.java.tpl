@@ -6,6 +6,10 @@ import android.os.Bundle;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.content.Intent;
+import android.net.Uri;
+import androidx.core.content.FileProvider;
+import java.io.File;
 import android.webkit.WebView;
 
 import androidx.core.graphics.Insets;
@@ -58,7 +62,7 @@ public class MainActivity extends BridgeActivity {
         if (web != null) {
             web.setBackgroundColor(BG);
             web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
-            web.addJavascriptInterface(new Object() {
+            final Object hawaBridge = new Object() {
                 @JavascriptInterface
                 public String getInsets() {
                     return "{\"top\":" + insTop + ",\"bottom\":" + insBottom
@@ -80,7 +84,49 @@ public class MainActivity extends BridgeActivity {
                         }
                     });
                 }
-            }, "HawaNative");
+
+                /* تثبيت APK بعد اكتمال التنزيل من داخل التطبيق */
+                @JavascriptInterface
+                public void installApk(final String pathOrUri) {
+                    if (pathOrUri == null || pathOrUri.length() == 0) return;
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            try {
+                                Uri uri;
+                                String s = pathOrUri;
+                                if (s.startsWith("content://") || s.startsWith("file://")) {
+                                    uri = Uri.parse(s);
+                                } else {
+                                    File f = new File(s);
+                                    if (!f.exists()) {
+                                        /* جرّب cache dir */
+                                        File c = new File(getCacheDir(), f.getName());
+                                        if (c.exists()) f = c;
+                                    }
+                                    try {
+                                        uri = FileProvider.getUriForFile(
+                                            MainActivity.this,
+                                            getPackageName() + ".fileprovider",
+                                            f
+                                        );
+                                    } catch (Exception e1) {
+                                        uri = Uri.fromFile(f);
+                                    }
+                                }
+                                Intent intent = new Intent(Intent.ACTION_VIEW);
+                                intent.setDataAndType(uri, "application/vnd.android.package-archive");
+                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                startActivity(intent);
+                            } catch (Exception e) {
+                                android.util.Log.e("Hawa", "installApk failed: " + e.getMessage());
+                            }
+                        }
+                    });
+                }
+            };
+            web.addJavascriptInterface(hawaBridge, "HawaNative");
+            web.addJavascriptInterface(hawaBridge, "HawaAndroid");
         }
 
         ViewCompat.setOnApplyWindowInsetsListener(w.getDecorView(), new androidx.core.view.OnApplyWindowInsetsListener() {

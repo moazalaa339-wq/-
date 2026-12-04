@@ -128,15 +128,60 @@ if (!fs.existsSync(androidDir)) run('npx', ['cap', 'add', 'android']);
 
 fs.writeFileSync(path.join(androidDir, 'local.properties'), 'sdk.dir=' + sdk.replace(/\\/g, '\\\\') + '\n');
 
-/* صلاحيات الميكروفون والصوت */
+/* صلاحيات الميكروفون والصوت + تثبيت التحديثات */
 const manifest = path.join(androidDir, 'app', 'src', 'main', 'AndroidManifest.xml');
 let mx = fs.readFileSync(manifest, 'utf8');
-for (const perm of ['android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE', 'android.permission.ACCESS_WIFI_STATE', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS', 'android.permission.CHANGE_WIFI_MULTICAST_STATE', 'android.permission.CHANGE_NETWORK_STATE', 'android.permission.CAMERA']) {
+for (const perm of [
+  'android.permission.INTERNET',
+  'android.permission.ACCESS_NETWORK_STATE',
+  'android.permission.ACCESS_WIFI_STATE',
+  'android.permission.RECORD_AUDIO',
+  'android.permission.MODIFY_AUDIO_SETTINGS',
+  'android.permission.CHANGE_WIFI_MULTICAST_STATE',
+  'android.permission.CHANGE_NETWORK_STATE',
+  'android.permission.CAMERA',
+  'android.permission.REQUEST_INSTALL_PACKAGES'
+]) {
   if (!mx.includes(perm)) mx = mx.replace('</manifest>', '    <uses-permission android:name="' + perm + '" />\n</manifest>');
 }
 if (!mx.includes('android.hardware.camera')) mx = mx.replace('</manifest>', '    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>');
 if (!mx.includes('screenOrientation')) mx = mx.replace('<activity', '<activity\n            android:screenOrientation="fullSensor"');
+/* FileProvider لتثبيت الـ APK بعد التنزيل من داخل التطبيق */
+if (!mx.includes('androidx.core.content.FileProvider')) {
+  const providerXml =
+    '        <provider\n' +
+    '            android:name="androidx.core.content.FileProvider"\n' +
+    '            android:authorities="${applicationId}.fileprovider"\n' +
+    '            android:exported="false"\n' +
+    '            android:grantUriPermissions="true">\n' +
+    '            <meta-data\n' +
+    '                android:name="android.support.FILE_PROVIDER_PATHS"\n' +
+    '                android:resource="@xml/file_paths" />\n' +
+    '        </provider>\n';
+  if (mx.includes('</application>')) {
+    mx = mx.replace('</application>', providerXml + '    </application>');
+  }
+}
 fs.writeFileSync(manifest, mx);
+
+/* مسارات FileProvider (cache + files) */
+try {
+  const xmlDir = path.join(androidDir, 'app', 'src', 'main', 'res', 'xml');
+  fs.mkdirSync(xmlDir, { recursive: true });
+  const fp = path.join(xmlDir, 'file_paths.xml');
+  if (!fs.existsSync(fp)) {
+    fs.writeFileSync(fp,
+      '<?xml version="1.0" encoding="utf-8"?>\n' +
+      '<paths xmlns:android="http://schemas.android.com/apk/res/android">\n' +
+      '    <cache-path name="cache" path="." />\n' +
+      '    <files-path name="files" path="." />\n' +
+      '    <external-cache-path name="extcache" path="." />\n' +
+      '</paths>\n'
+    );
+  }
+} catch (e) {
+  console.warn('[android-build] file_paths.xml:', e && e.message);
+}
 
 run('npx', ['cap', 'sync', 'android']);
 

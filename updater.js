@@ -1,97 +1,329 @@
-/* Hawa Engine — التحديث التلقائي (electron-updater + GitHub Releases)
- * البرنامج بيفحص الإصدارات الجديدة عند التشغيل، ويسأل اللاعب يحدّث ولا لاء.
- * بيشتغل بس في النسخة المنصبة (app.isPackaged)، ومش بيشتغل في وضع التطوير.
+'use strict';
+/**
+ * Hawa Engine — electron-updater wrapper
+ * يوفر فحص/تنزيل/تثبيت التحديث مع تقدم بالميجا وإلغاء، وإعادة تشغيل تلقائية.
  */
-const { app, dialog } = require('electron');
+const { app, ipcMain, BrowserWindow } = require('electron');
 const path = require('path');
-const fs = require('fs');
 
 let autoUpdater = null;
-let busy = false;
+let status = {
+  state: 'idle', // idle | checking | available | downloading | downloaded | not-available | error | dev
+  version: '',
+  currentVersion: app.getVersion(),
+  percent: 0,
+  transferred: 0,
+  total: 0,
+  message: '',
+  manual: false
+};
+let listeners = new Set();
+let inited = false;
+let downloading = false;
+let cancelRequested = false;
 
-function readUpdateConfig() {
+function broadcast() {
+  const snap = Object.assign({}, status);
+  for (const wc of listeners) {
+    try {
+      if (!wc.isDestroyed()) wc.send('updater:status', snap);
+    } catch (_) {}
+  }
+  // أرسل لكل النوافذ كمان
   try {
-    const p = path.join(__dirname, 'update-config.json');
-    return JSON.parse(fs.readFileSync(p, 'utf8'));
-  } catch (_) {
+    BrowserWindow.getAllWindows().forEach((w) => {
+      try {
+        if (w && w.webContents && !w.webContents.isDestroyed()) {
+          w.webContents.send('updater:status', snap);
+        }
+      } catch (_) {}
+    });
+  } catch (_) {}
+}
+
+function setStatus(partial) {
+  Object.assign(status, partial || {});
+  broadcast();
+}
+
+function isPackaged() {
+  return !!(app && app.isPackaged);
+}
+
+function loadAutoUpdater() {
+  if (autoUpdater) return autoUpdater;
+  try {
+    const mod = require('electron-updater');
+    autoUpdater = mod.autoUpdater;
+    autoUpdater.autoDownload = false;
+    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.allowDowngrade = false;
+    autoUpdater.logger = null;
+    return autoUpdater;
+  } catch (e) {
+    console.warn('[updater] electron-updater مش متاح:', e && e.message);
     return null;
   }
 }
 
+function wireEvents(au) {
+  if (!au || au.__hawaWired) return;
+  au.__hawaWired = true;
+
+  au.on('checking-for-update', () => {
+    setStatus({ state: 'checking', message: '', percent: 0, transferred: 0, total: 0 });
+  });
+
+  au.on('update-available', (info) => {
+    const ver = (info && (info.version || info.releaseName)) || '';
+    setStatus({
+      state: 'available',
+      version: String(ver),
+      message: '',
+      percent: 0,
+      transferred: 0,
+      total: 0
+    });
+  });
+
+  au.on('update-not-available', () => {
+    setStatus({
+      state: 'not-available',
+      version: '',
+      message: '',
+      percent: 0,
+      transferred: 0,
+      total: 0
+    });
+  });
+
+  au.on('download-progress', (p) => {
+    if (cancelRequested) return;
+    const percent = Math.max(0, Math.min(100, Math.round((p && p.percent) || 0)));
+    const transferred = Math.max(0, Math.round((p && p.transferred) || 0));
+    const total = Math.max(0, Math.round((p && p.total) || 0));
+    setStatus({
+      state: 'downloading',
+      percent,
+      transferred,
+      total,
+      message: ''
+    });
+  });
+
+  au.on('update-downloaded', (info) => {
+    downloading = false;
+    cancelRequested = false;
+    const ver = (info && (info.version || info.releaseName)) || status.version || '';
+    setStatus({
+      state: 'downloaded',
+      version: String(ver),
+      percent: 100,
+      message: ''
+    });
+  });
+
+  au.on('error', (err) => {
+    downloading = false;
+    const msg = (err && (err.message || String(err))) || 'خطأ غير معروف';
+    // لو المستخدم ألغى، منعتبرها idle مش error
+    if (cancelRequested || /cancel|abort/i.test(msg)) {
+      cancelRequested = false;
+      setStatus({
+        state: status.version ? 'available' : 'idle',
+        percent: 0,
+        transferred: 0,
+        total: 0,
+        message: 'تم إلغاء التنزيل'
+      });
+      return;
+    }
+    setStatus({
+      state: 'error',
+      message: msg,
+      percent: 0
+    });
+  });
+}
+
 function init() {
-  if (!app.isPackaged) return;
-  try {
-    autoUpdater = require('electron-updater').autoUpdater;
-  } catch (e) {
-    console.warn('[updater] electron-updater غير متاح:', e.message);
+  if (inited) return;
+  inited = true;
+  status.currentVersion = app.getVersion();
+
+  if (!isPackaged()) {
+    setStatus({
+      state: 'dev',
+      message: 'التحديث التلقائي مش شغال في وضع التطوير.',
+      currentVersion: app.getVersion()
+    });
     return;
   }
 
-  const cfg = readUpdateConfig();
-  if (cfg && cfg.owner && cfg.repo) {
-    autoUpdater.setFeedURL({ provider: 'github', owner: cfg.owner, repo: cfg.repo });
+  const au = loadAutoUpdater();
+  if (!au) {
+    setStatus({ state: 'error', message: 'مكتبة التحديث غير متاحة' });
+    return;
   }
+  wireEvents(au);
 
-  autoUpdater.autoDownload = false;          // اللاعب هو اللي يقرر
-  autoUpdater.autoInstallOnAppQuit = true;
-  // سجل التحديث في ملف على جهاز اللاعب (مكان البيانات): updater.log
-  const logFile = path.join(app.getPath('userData'), 'updater.log');
-  const fileLog = (...a) => {
-    try {
-      const line = new Date().toISOString() + ' ' + a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ') + '\n';
-      fs.appendFileSync(logFile, line);
-    } catch (_) {}
-  };
-  fileLog('--- بدء الفحص | الإصدار الحالي:', app.getVersion(), '| feed:', cfg || 'من إعدادات البناء');
-  autoUpdater.logger = {
-    info: (...a) => fileLog('[info]', ...a),
-    warn: (...a) => fileLog('[warn]', ...a),
-    error: (...a) => fileLog('[error]', ...a),
-    debug: () => {},
-  };
-  autoUpdater.on('checking-for-update', () => fileLog('checking for update'));
-  autoUpdater.on('update-not-available', (i) => fileLog('no update. latest =', i && i.version));
-  autoUpdater.on('download-progress', (p) => fileLog('downloading', Math.round(p.percent) + '%'));
-
-  autoUpdater.on('error', (e) => { console.warn('[updater] خطأ:', e && e.message); fileLog('[error event]', e && e.message); });
-
-  autoUpdater.on('update-available', async (info) => {
-    if (busy) return;
-    busy = true;
-    try {
-      const r = await dialog.showMessageBox({
-        type: 'info',
-        title: 'Hawa Engine',
-        message: 'فيه تحديث جديد للبرنامج: ' + info.version,
-        detail: 'لو وافقت هيتنزل التحديث، وبعدها تعيد تشغيل البرنامج عشان يتطبق.',
-        buttons: ['تحديث الآن', 'لاحقاً'],
-        defaultId: 0,
-        cancelId: 1,
-      });
-      if (r.response === 0) {
-        await autoUpdater.downloadUpdate();
-      }
-    } catch (e) {
-      console.warn('[updater] فشل التنزيل:', e && e.message);
-    } finally {
-      busy = false;
-    }
-  });
-
-  autoUpdater.on('update-downloaded', async () => {
-    const r = await dialog.showMessageBox({
-      type: 'info',
-      title: 'Hawa Engine',
-      message: 'التحديث اتنزل.',
-      detail: 'البرنامج هيتقفل ويتفتح تاني بالإصدار الجديد.',
-      buttons: ['إعادة التشغيل والتحديث', 'لاحقاً'],
-      defaultId: 0,
-      cancelId: 1,
+  // فحص تلقائي صامت بعد التشغيل
+  try {
+    status.manual = false;
+    au.checkForUpdates().catch((e) => {
+      setStatus({ state: 'error', message: (e && e.message) || String(e), manual: false });
     });
-    if (r.response === 0) autoUpdater.quitAndInstall();
-  });
-
-  autoUpdater.checkForUpdates().catch((e) => console.warn('[updater] تعذر الفحص:', e && e.message));
+  } catch (e) {
+    setStatus({ state: 'error', message: (e && e.message) || String(e), manual: false });
+  }
 }
 
-module.exports = { init };
+async function check(manual) {
+  status.manual = !!manual;
+  status.currentVersion = app.getVersion();
+
+  if (!isPackaged()) {
+    setStatus({
+      state: 'dev',
+      message: 'التحديث التلقائي مش شغال في وضع التطوير.',
+      manual: !!manual
+    });
+    return status;
+  }
+
+  const au = loadAutoUpdater();
+  if (!au) {
+    setStatus({ state: 'error', message: 'مكتبة التحديث غير متاحة', manual: !!manual });
+    return status;
+  }
+  wireEvents(au);
+
+  try {
+    setStatus({ state: 'checking', message: '', percent: 0, transferred: 0, total: 0, manual: !!manual });
+    await au.checkForUpdates();
+  } catch (e) {
+    setStatus({
+      state: 'error',
+      message: (e && e.message) || String(e),
+      manual: !!manual
+    });
+  }
+  return status;
+}
+
+async function download() {
+  if (!isPackaged()) {
+    setStatus({ state: 'dev', message: 'لا يمكن التنزيل في وضع التطوير', manual: true });
+    return status;
+  }
+  const au = loadAutoUpdater();
+  if (!au) {
+    setStatus({ state: 'error', message: 'مكتبة التحديث غير متاحة', manual: true });
+    return status;
+  }
+  wireEvents(au);
+
+  if (downloading) return status;
+  downloading = true;
+  cancelRequested = false;
+
+  try {
+    setStatus({
+      state: 'downloading',
+      percent: 0,
+      transferred: 0,
+      total: 0,
+      message: '',
+      manual: true
+    });
+    await au.downloadUpdate();
+  } catch (e) {
+    downloading = false;
+    if (cancelRequested) {
+      cancelRequested = false;
+      setStatus({
+        state: status.version ? 'available' : 'idle',
+        percent: 0,
+        transferred: 0,
+        total: 0,
+        message: 'تم إلغاء التنزيل',
+        manual: true
+      });
+    } else {
+      setStatus({
+        state: 'error',
+        message: (e && e.message) || String(e),
+        manual: true
+      });
+    }
+  }
+  return status;
+}
+
+function cancelDownload() {
+  cancelRequested = true;
+  downloading = false;
+  // electron-updater مفيش API رسمي قوي للإلغاء؛ نوقف الحالة ونرجع available
+  setStatus({
+    state: status.version ? 'available' : 'idle',
+    percent: 0,
+    transferred: 0,
+    total: 0,
+    message: 'تم إلغاء التنزيل',
+    manual: true
+  });
+  return status;
+}
+
+function install() {
+  if (!isPackaged()) return { ok: false, reason: 'dev' };
+  const au = loadAutoUpdater();
+  if (!au) return { ok: false, reason: 'no-updater' };
+
+  // يقفل البرنامج ويثبت ويعيد الفتح تلقائياً
+  try {
+    setStatus({ state: 'installing', message: 'جاري تثبيت التحديث… سيتم إغلاق المحرك وإعادة فتحه.' });
+    // isSilent=false, isForceRunAfter=true
+    setTimeout(() => {
+      try {
+        au.quitAndInstall(false, true);
+      } catch (e) {
+        console.warn('[updater] quitAndInstall', e);
+        try { app.quit(); } catch (_) {}
+      }
+    }, 400);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, reason: (e && e.message) || String(e) };
+  }
+}
+
+function getStatus() {
+  status.currentVersion = app.getVersion();
+  return Object.assign({}, status);
+}
+
+function registerIpc() {
+  ipcMain.handle('updater:getStatus', () => getStatus());
+  ipcMain.handle('updater:check', async (_e, manual) => check(manual !== false));
+  ipcMain.handle('updater:download', async () => download());
+  ipcMain.handle('updater:cancel', async () => cancelDownload());
+  ipcMain.handle('updater:install', async () => install());
+
+  ipcMain.on('updater:subscribe', (e) => {
+    try {
+      if (e.sender) listeners.add(e.sender);
+      e.sender.send('updater:status', getStatus());
+    } catch (_) {}
+  });
+}
+
+module.exports = {
+  init,
+  registerIpc,
+  check,
+  download,
+  cancelDownload,
+  install,
+  getStatus
+};
