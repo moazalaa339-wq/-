@@ -191,11 +191,7 @@
     });
   }
   /* تتبع اليد بالكاميرا: لو فيه سكربت بيستخدم Game.vr.hand/hands، الموبايل بيفتح الكاميرا بدل الجيروسكوب */
-  function needsHand() {
-    return ensureVrFiles().some(function (f) {
-      return f && f.enabled !== false && /(\bvr|HawaVRAPI)\s*\.\s*(hands?|handRay|handOptions|handsTracked)\s*\(/.test(String(f.code || ''));
-    });
-  }
+  function needsHand() { return false; }   // v2.89.45: مفيش تفعيل تلقائي لتتبع الإيد/الكاميرا
   function pushLayout() {
     if (!window.HawaVRBridge) return;
     var v = vr();

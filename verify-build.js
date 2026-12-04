@@ -13,30 +13,14 @@ const REQUIRED = [
   'build.html', 'play.html', 'game.html', 'play-mode.html',
   'engine.js', 'play-runtime.js', 'style.css', 'three.min.js', 'peerjs.min.js', 'jszip.min.js',
   'hawa-dir.js', 'hawa-fx.js', 'hawa-theme.css', 'hawa-vr-bridge.js', 'hawa-vr-editor.js',
-  'vr-controller.html', 'vr-shapes.js', 'hand-worker.js', 'version.js',
+  'vr-controller.html', 'vr-shapes.js', 'version.js',
   'favicon.ico', 'favicon.png', 'logo.png'
-];
-
-/* موديلات تتبع الإيد: مطلوبة عشان VBC يشتغل (البيلد بيحمّلها تلقائي عبر GET_HAND_MODELS) */
-const HAND_MODELS = [
-  'vendor/mediapipe/hand_landmarker.task',
-  'vendor/mediapipe/vision_bundle.mjs',
-  'vendor/mediapipe/wasm/vision_wasm_internal.wasm',
-  'vendor/mediapipe/wasm/vision_wasm_internal.js',
-  'vendor/mediapipe/wasm/vision_wasm_nosimd_internal.wasm',
-  'vendor/mediapipe/wasm/vision_wasm_nosimd_internal.js'
 ];
 
 const problems = [];
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
 
 for (const f of REQUIRED) if (!exists(f)) problems.push('ملف ناقص: ' + f);
-
-for (const f of HAND_MODELS) {
-  if (!exists(f) || fs.statSync(path.join(ROOT, f)).size < 1024) {
-    problems.push('موديل تتبع الإيد ناقص: ' + f + '  ← شغّل GET_HAND_MODELS.bat');
-  }
-}
 
 /* كل صفحة HTML في الجذر: أي src/href محلي بيشاور على ملف مش موجود = مشكلة */
 const SKIP_REF = /^(https?:|\/\/|data:|blob:|mailto:|#|javascript:)/i;

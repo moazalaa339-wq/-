@@ -606,3 +606,6 @@ body.hv-on .hv-akey:hover, body.hv-on .hv-key:hover {
 body.hv-on .hv-akey.kf:hover {
   box-shadow: 0 0 0 2px rgba(255, 255, 255, .55), 0 0 10px rgba(80, 220, 140, .65);
 }
+
+/* v2.89.42: عنوان «قائمة المشهد» مش ثابت — بيتحرك ويختفي مع السكرول */
+.hv-scn-h, body.hv-on #hvStage .hv-scn-h { position: static !important; background: transparent !important; }

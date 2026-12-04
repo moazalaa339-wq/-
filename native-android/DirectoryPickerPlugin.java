@@ -35,6 +35,9 @@ public class DirectoryPickerPlugin extends Plugin {
     private static final String PREFS = "hawa_dirs";
     private String pendingExportB64 = null;
     private String pendingExportName = null;
+    private OutputStream docOut = null;
+    private Uri docUri = null;
+    private long docWritten = 0;
 
     @PluginMethod
     public void pickDirectory(PluginCall call) {
@@ -108,6 +111,99 @@ public class DirectoryPickerPlugin extends Plugin {
         call.resolve(ret);
     }
 
+
+
+    /* v2.89.46: حفظ ملف كبير على دفعات (بدل إرسال الملف كله مرة واحدة عبر الجسر — كان بيطلع ملف فاضي/تالف).
+       docBegin: نافذة اختيار مكان الحفظ → docWrite (دفعات base64) → docEnd (قفل + رجوع بالحجم الفعلي للتأكد). */
+    @PluginMethod
+    public void docBegin(PluginCall call) {
+        String fileName = call.getString("fileName", "hawa-export.zip");
+        String mime = call.getString("mime", "application/zip");
+        closeDocQuietly();
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(mime != null ? mime : "application/octet-stream");
+        intent.putExtra(Intent.EXTRA_TITLE, fileName != null ? fileName : "export.bin");
+        try {
+            startActivityForResult(call, intent, "onDocBegun");
+        } catch (Exception e) {
+            call.reject("تعذر فتح حفظ الملف: " + e.getMessage());
+        }
+    }
+
+    @ActivityCallback
+    private void onDocBegun(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
+            call.reject("cancelled");
+            return;
+        }
+        try {
+            docUri = result.getData().getData();
+            docOut = getContext().getContentResolver().openOutputStream(docUri, "wt");
+            docWritten = 0;
+            if (docOut == null) { call.reject("تعذر فتح الملف للكتابة"); return; }
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            ret.put("uri", docUri.toString());
+            call.resolve(ret);
+        } catch (Exception e) {
+            closeDocQuietly();
+            call.reject("docBegin: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void docWrite(PluginCall call) {
+        String b64 = call.getString("data");
+        if (docOut == null) { call.reject("مفيش ملف مفتوح للكتابة"); return; }
+        if (b64 == null) { call.reject("data مطلوب"); return; }
+        try {
+            byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+            docOut.write(bytes);
+            docWritten += bytes.length;
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            ret.put("written", docWritten);
+            call.resolve(ret);
+        } catch (Exception e) {
+            closeDocQuietly();
+            call.reject("docWrite: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void docEnd(PluginCall call) {
+        long actual = -1;
+        try {
+            if (docOut != null) { docOut.flush(); docOut.close(); }
+        } catch (Exception e) {
+            docOut = null;
+            call.reject("docEnd: " + e.getMessage());
+            return;
+        }
+        docOut = null;
+        try {
+            if (docUri != null) {
+                android.database.Cursor c = getContext().getContentResolver().query(docUri, new String[]{android.provider.OpenableColumns.SIZE}, null, null, null);
+                if (c != null) {
+                    try { if (c.moveToFirst() && !c.isNull(0)) actual = c.getLong(0); } finally { c.close(); }
+                }
+            }
+        } catch (Exception ignored) {}
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        ret.put("written", docWritten);
+        ret.put("size", actual);
+        ret.put("uri", docUri != null ? docUri.toString() : "");
+        docUri = null;
+        call.resolve(ret);
+    }
+
+    private void closeDocQuietly() {
+        try { if (docOut != null) docOut.close(); } catch (Exception ignored) {}
+        docOut = null; docUri = null; docWritten = 0;
+    }
 
     /** حفظ ملف واحد عبر نافذة النظام (Downloads / أي مكان) — ACTION_CREATE_DOCUMENT */
     @PluginMethod

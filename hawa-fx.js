@@ -601,7 +601,8 @@
       return true;
     }
   };
-  W.addEventListener('pageshow', function (e) { if (e.persisted) unmount(); });
+  W.addEventListener('pageshow', function (e) { if (e.persisted || !pendingNav) { try { if (!(W.__hawaFxArriveDone)) unmount(); } catch (_) { unmount(); } } });
+  api.reset = function () { try { unmount(); } catch (_) {} };
   W.HawaFX = api;
   /* نافذة Electron الجديدة بتيجي برابط فيه ?fxarrive=build|play|store → نشغّل انتقال الوصول، ونشيل البراميتر من الرابط */
   try {

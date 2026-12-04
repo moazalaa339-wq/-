@@ -14,7 +14,7 @@ const http = require('http');
 const { createHawaServer } = require('./hawa-server');
 
 const HAWA_STORE_FOLDER_ID = '1Q1hitB_CSOaY3P76kVi81_UquAbFLguP';
-const HAWA_STORE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwMjoZJuP6xz-WcTq9XGU1RJFG9mMMDj5Er5AmcNfYVZQvvQPVOPe7P1C9MuvnzfX77iQ/exec';
+const HAWA_STORE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzRZ6pO6t2lq_VDFJGsZ_QVO5dRMZbAmDkPI9DRWs0aP2SlkS8xj_zu38313tW5jGhzVw/exec';
 
 function storeConfigPath() {
   return path.join(app.getPath('userData'), 'hawa-store-config.json');
@@ -25,7 +25,7 @@ function readStoreConfig() {
     const p = storeConfigPath();
     if (fs.existsSync(p)) cfg = JSON.parse(fs.readFileSync(p, 'utf8')) || {};
   } catch (_) {}
-  if (!cfg.scriptUrl) cfg.scriptUrl = HAWA_STORE_SCRIPT_URL;
+  cfg.scriptUrl = HAWA_STORE_SCRIPT_URL; /* الرابط ثابت دايماً (يتجاهل أي رابط قديم محفوظ) */
   if (!cfg.folderId) cfg.folderId = HAWA_STORE_FOLDER_ID;
   return cfg;
 }
@@ -1455,8 +1455,16 @@ function registerIpc() {
       }
     }
   });
-  ipcMain.handle('mode:openMyGames', () => {
+  ipcMain.handle('mode:openMyGames', (e) => {
     try {
+      /* v2.89.48: من نافذة اللعب/اللوبي حوّل نفس النافذة بدل ما تقفلها وتفتح جديدة (كانت بتقفل المحرك كله) */
+      try {
+        const snd = e && e.sender ? BrowserWindow.fromWebContents(e.sender) : null;
+        if (snd && !snd.isDestroyed() && snd !== myGamesWindow && snd !== modeWindow) {
+          convertWindowToMyGames(snd, '/my-games.html?desktop=1&t=' + Date.now());
+          return { ok: true, same: true };
+        }
+      } catch (_) {}
       openMyGamesWindow('/my-games.html?desktop=1');
       return { ok: true };
     } catch (e) {
@@ -3066,6 +3074,18 @@ async function start() {
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
+    /* v2.89.48: التنقل بين النوافذ (رجوع من اللوبي لألعابي) بيقفل النافذة قبل ما الجديدة تتفتح — ماتقفلش التطبيق، استنى شوية */
+    if (!quitting && !allowAppQuit && intentionalClose) {
+      setTimeout(() => {
+        try {
+          if (!quitting && BrowserWindow.getAllWindows().length === 0) {
+            if (port) openMyGamesWindow('/my-games.html?desktop=1&t=' + Date.now());
+            else { allowAppQuit = true; app.quit(); }
+          }
+        } catch (_) {}
+      }, 1200);
+      return;
+    }
     try { if (hawa) hawa.stop(); } catch (_) {}
     if (!quitting) {
       allowAppQuit = true;

@@ -510,6 +510,36 @@
     mime = mime || blob.type || 'application/octet-stream';
     var plugin = getHawaDir();
 
+    // 0) v2.89.46: حفظ على دفعات + تأكيد الحجم الفعلي (بدل إرسال الملف كله مرة واحدة)
+    if (plugin && typeof plugin.docBegin === 'function' && typeof plugin.docWrite === 'function' && typeof plugin.docEnd === 'function') {
+      var began = false;
+      try {
+        var b = await plugin.docBegin({ fileName: fileName, mime: mime });
+        began = !!(b && b.ok);
+        if (!began) throw new Error('docBegin');
+        var CH = 1024 * 1024 * 3 / 4 * 1;   // ~0.75MB خام لكل دفعة
+        CH = 786432;
+        for (var off = 0; off < blob.size; off += CH) {
+          var part = blob.slice(off, Math.min(blob.size, off + CH));
+          var pb64 = await blobToBase64(part);
+          var wr = await plugin.docWrite({ data: pb64 });
+          if (!wr || !wr.ok) throw new Error('docWrite');
+        }
+        var en = await plugin.docEnd({});
+        var size = en && typeof en.size === 'number' ? en.size : -1;
+        if ((en && typeof en.written === 'number' && en.written !== blob.size) || (size >= 0 && size !== blob.size)) {
+          throw new Error('الملف اتحفظ ناقص (' + (size >= 0 ? size : (en && en.written)) + ' من ' + blob.size + ' بايت) — جرّب تاني');
+        }
+        return { ok: true, method: 'createDocument', uri: (en && en.uri) || null, fileName: fileName, size: blob.size };
+      } catch (e) {
+        var m0 = String((e && (e.message || e.errorMessage)) || e || '');
+        if (/cancel/i.test(m0)) return { ok: false, cancelled: true };
+        console.warn('chunked export', e);
+        if (began) throw new Error(m0 || 'فشل حفظ الملف');
+        // الـ APK القديم/النافذة ما فتحتش → نكمل بالطرق التانية
+      }
+    }
+
     // 1) أندرويد أصلي: نافذة حفظ الملف
     if (plugin && typeof plugin.createDocument === 'function') {
       try {

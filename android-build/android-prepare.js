@@ -40,17 +40,6 @@ fs.writeFileSync(path.join(WWW, 'index.html'), mobileHome);
 fs.writeFileSync(path.join(WWW, 'mode-select.html'), mobileHome);
 fs.writeFileSync(path.join(WWW, 'version.js'), 'window.HAWA_VERSION = ' + JSON.stringify(require(path.join(ROOT, 'package.json')).version) + ';\n');
 
-/* تتبع الإيد: لازم ملفات MediaPipe تكون جوه الـ APK عشان VBC يشتغل من غير الكمبيوتر.
-   build-android.js بيحمّلها قبل النسخ، وهنا بس تأكيد. */
-const HAND_REQUIRED = ['vendor/mediapipe/hand_landmarker.task', 'vendor/mediapipe/vision_bundle.mjs',
-  'vendor/mediapipe/wasm/vision_wasm_internal.wasm', 'vendor/mediapipe/wasm/vision_wasm_internal.js'];
-const handMissing = HAND_REQUIRED.filter((f) => !fs.existsSync(path.join(ROOT, f)));
-if (handMissing.length) {
-  console.error('[android-prepare] ⚠ ملفات تتبع الإيد ناقصة من الـ APK: ' + handMissing.join(', '));
-  console.error('[android-prepare]   شغّل GET_HAND_MODELS.bat (أو build-android.js اللي بيحمّلها تلقائي).');
-  process.exitCode = 1;
-}
-
 /* ===== طبقة الموبايل: تتحقن في كل صفحات www (ما بتلمسش نسخة الديسكتوب) ===== */
 (function patchWebForMobile() {
   const VIEWPORT = '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">';

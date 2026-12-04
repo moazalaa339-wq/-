@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var body = document.body, doc = document;
-  var KEY = { pos: 'hawa_mb_gzpos', rail: 'hawa_mb_rail_off', sheet: 'hawa_mb_sheet_h' };
+  var KEY = { pos: 'hawa_mb_gzpos2', rail: 'hawa_mb_rail_off', sheet: 'hawa_mb_sheet_h' };
   function lsGet(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (_) {} }
   function $(s, r) { return (r || doc).querySelector(s); }
@@ -41,7 +41,7 @@
       setPos(POS[(POS.indexOf(cur) + 1) % POS.length]);
     });
     gz.insertBefore(b, gz.firstChild);
-    setPos(body.getAttribute('data-gzpos') || lsGet(KEY.pos) || 'bottom');
+    setPos(body.getAttribute('data-gzpos') || lsGet(KEY.pos) || 'top');
   }
 
   /* ---------- طي شريط الأدوات ---------- */
@@ -150,6 +150,21 @@
     stack.appendChild(b);
   }
 
+  /* v2.89.35: زر ✕ يقفل لوحة الأقسام في Hawa Editor + قفلها تلقائي لما تفتح مشروع */
+  function mountVidClose() {
+    var vp = $('#videoP');
+    if (!vp || $('#mbVidClose')) return;
+    var x = doc.createElement('button');
+    x.type = 'button'; x.id = 'mbVidClose'; x.setAttribute('data-m-close', ''); x.setAttribute('aria-label', 'إغلاق'); x.textContent = '✕';
+    x.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); setVideoSheet(false); });
+    vp.parentNode.insertBefore(x, vp);
+  }
+  var hvWasOpen = false;
+  new MutationObserver(function () {
+    var o = body.classList.contains('hv-open');
+    if (o !== hvWasOpen) { hvWasOpen = o; if (o) setVideoSheet(false); }
+  }).observe(body, { attributes: true, attributeFilter: ['class'] });
+
   /* ---------- أي نافذة مفتوحة؟ (حوارات / محرر / ملفاتي / تخزين ...) ---------- */
   var WIN_SEL = ['#hawaDialog', '#ed', '#storageModal', '#myFilesModal', '#spawnsModal', '#testChoice', '#testProgressGate',
                  '#paramPanel', '#convOv', '#padGate', '.hawa-modal'];
@@ -222,7 +237,7 @@
     if (saved >= 150) body.style.setProperty('--mb-sheet-h', saved + 'px');
     mountGzPos(); mountRailToggle(); mountFocus();
     mountGrab($('#dock')); mountGrab($('#side'));
-    mountVidTools();
+    mountVidTools(); mountVidClose();
   }
   boot();
   // الكلاس is-mobile بيتحط من المحرك بعد ما الصفحة تجهز؛ نراقبه

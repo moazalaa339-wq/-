@@ -328,8 +328,8 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
   function applyRemote(j) {
     if (!j) return;
     applySettings(j.settings);
-    setGyro(!!j.gyro && !j.hand);
-    S.wantHand = !!j.hand;
+    setGyro(!!j.gyro);
+    S.wantHand = false;   // v2.89.45: الكاميرا/تتبع الإيد مش بتشتغل تلقائي
     if (!S.wantHand) setHand(false);
     else if (S.connected) setTimeout(function () { if (S.connected && S.wantHand) setHand(true); }, 900);
     applyVis(j.vis);

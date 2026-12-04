@@ -67,6 +67,10 @@ function hookCtxRecovery(r, onRestore) {
       e.preventDefault();
       r.__ctxLost = true;
       console.warn('[Hawa] WebGL context lost — waiting for restore');
+      // لو المتصفح ما رجّعش السياق لوحده نطلبه يدوياً (يمنع الشاشة السودا الدايمة على الموبايل)
+      setTimeout(() => {
+        try { if (r.__ctxLost) { const ex = r.getContext && r.getContext().getExtension('WEBGL_lose_context'); if (ex) ex.restoreContext(); } } catch (_) {}
+      }, 1200);
     }, false);
     c.addEventListener('webglcontextrestored', () => {
       r.__ctxLost = false;
@@ -1503,7 +1507,7 @@ try {
     alpha: false,
     stencil: false,
     depth: true,
-    preserveDrawingBuffer: true
+    preserveDrawingBuffer: !_isMob   // الموبايل: false يوفر ذاكرة كرت الشاشة (بيمنع اسوداد الشاشة المفاجئ)
   });
   // ديسكتوب قوي: DPR كامل | ضعيف/موبايل: محدود
   R.setPixelRatio(Math.min(devicePixelRatio || 1, _isMob ? 1.15 : (_strong ? (devicePixelRatio || 1) : 1.5)));
@@ -3271,11 +3275,18 @@ const HIT = [];
 const mkm = c => new T.MeshBasicMaterial({color: c, depthTest: false, transparent: true, opacity: .95});
 /* مناطق الضرب = الشكل المرئي للمقبض نفسه بالظبط. مفيش مناطق شفافة في الهوا:
    الضغط جنب المقبض أو في الفراغ اللي حواليه ما بيمسكش ولا بيحدد حاجة */
-function gzHit(mesh, ax, mode, vis) { HIT.push({m: mesh, ax: ax, mode: mode, vis: vis}); }
+const _hitMat = new T.MeshBasicMaterial({visible: false, side: T.DoubleSide});
+function gzHit(mesh, ax, mode, vis) {
+  /* v2.89.41: منطقة اللمس منفصلة (شفافة) والمقبض المرئي يفضل رفيع — قبل كده الموبايل كان بيسمّك المقبض نفسه */
+  const geo = ax === 3 ? new T.BoxGeometry(.5, .5, .5) : mode === 'rotate' ? new T.TorusGeometry(1.2, .16, 8, 48) : new T.CylinderGeometry(.3, .3, 1.7, 8);
+  const hm = new T.Mesh(geo, _hitMat); hm.userData.isHit = true;
+  mesh.add(hm);
+  HIT.push({m: hm, ax: ax, mode: mode, vis: vis});
+}
 AXC.forEach((c, i) => {
   const g = new T.Group(), mt = mkm(c);
-  const sh = new T.Mesh(new T.CylinderGeometry(.06, .06, 1.2, 8), mt); sh.position.y = .6;
-  const cp = new T.Mesh(new T.ConeGeometry(.16, .4, 12), mt); cp.position.y = 1.4;
+  const sh = new T.Mesh(new T.CylinderGeometry(.03, .03, 1.2, 8), mt); sh.position.y = .6;
+  const cp = new T.Mesh(new T.ConeGeometry(.12, .36, 12), mt); cp.position.y = 1.4;
   [sh, cp].forEach(x => x.renderOrder = 999);
   g.add(sh, cp); if (i === 0) g.rotation.z = -Math.PI / 2; if (i === 2) g.rotation.x = Math.PI / 2;
   GZ.move.add(g);
@@ -3283,7 +3294,7 @@ AXC.forEach((c, i) => {
 });
 AXC.forEach((c, i) => {
   const mt = mkm(c), g = new T.Group();
-  const ring = new T.Mesh(new T.TorusGeometry(1.2, .07, 10, 80), mt);
+  const ring = new T.Mesh(new T.TorusGeometry(1.2, .03, 8, 96), mt);
   ring.renderOrder = 999;
   g.add(ring); if (i === 0) g.rotation.y = Math.PI / 2; if (i === 1) g.rotation.x = Math.PI / 2;
   GZ.rot.add(g);
@@ -3291,8 +3302,8 @@ AXC.forEach((c, i) => {
 });
 AXC.forEach((c, i) => {
   const g = new T.Group(), mt = mkm(c);
-  const sh = new T.Mesh(new T.CylinderGeometry(.05, .05, 1.2, 8), mt); sh.position.y = .6;
-  const cp = new T.Mesh(new T.BoxGeometry(.28, .28, .28), mt); cp.position.y = 1.3;
+  const sh = new T.Mesh(new T.CylinderGeometry(.03, .03, 1.2, 8), mt); sh.position.y = .6;
+  const cp = new T.Mesh(new T.BoxGeometry(.2, .2, .2), mt); cp.position.y = 1.3;
   g.add(sh, cp); if (i === 0) g.rotation.z = -Math.PI / 2; if (i === 2) g.rotation.x = Math.PI / 2;
   GZ.scl.add(g);
   gzHit(sh, i, 'scale', [sh, cp]); gzHit(cp, i, 'scale', [sh, cp]);
@@ -3324,6 +3335,7 @@ function setGz(m) {
   GZ.move.visible = m === 'move'; GZ.rot.visible = m === 'rotate'; GZ.scl.visible = m === 'scale';
   $$('#gz [data-g]').forEach(b => b.classList.toggle('on', b.dataset.g === m));
   $('#gzHint').textContent = '';
+  try { refreshGzSpace(); ugizmo(); } catch (_) {}
   S.dirty = 1;
 }
 function updGzParamsBtn() {
@@ -3464,14 +3476,9 @@ function projectWorldToScreen(pos) {
   };
 }
 function showMobilePlaceConfirm(info, sp) {
+  /* v2.89.42: وضع مباشر على الموبايل — بدون ✓/✗، والكائن بيتحدد تلقائياً */
   MPLACE.pending = { info, sp };
-  const el = mPlaceBtn();
-  const scr = projectWorldToScreen(sp.p);
-  if (!scr.ok) { hideMobilePlaceConfirm(); return; }
-  el.style.left = scr.x + 'px';
-  el.style.top = scr.y + 'px';
-  el.style.display = 'flex';
-  el.classList.add('show');
+  confirmMobilePlace();
 }
 function confirmMobilePlace() {
   const p = MPLACE.pending;
@@ -3482,7 +3489,8 @@ function confirmMobilePlace() {
   const o = placeNow(info, sp.p); if (!o) return;
   try { if (S.playEdit) injectLiveObject(o); } catch (_) {}
   sel((o.type === 'respawn' || o.type === 'online_spawn') ? null : o.id); hier(); chg();
-  tip('✔ تم الوضع');
+  /* v2.89.43: زي Hawa Video — بعد الوضع يتحدد الكائن وتظهر محاور التحريك عليه */
+  try { if (o.type !== 'respawn' && o.type !== 'online_spawn') { setTool('select'); setGz('move'); sel(o.id); } } catch (_) {}
 }
 function tryMobilePlaceOrSelect(e) {
   const mobile = !!(typeof MOB !== 'undefined' && MOB.on);
@@ -3498,7 +3506,7 @@ function tryMobilePlaceOrSelect(e) {
   const sp = spotFor(info, h);
   if (!sp.ok) { tip('⚠ المكان مشغول'); return true; }
   showMobilePlaceConfirm(info, sp);
-  tip('اضغط ✓ للتأكيد');
+  
   return true;
 }
 function clickCenter() {
@@ -3511,7 +3519,7 @@ function clickCenter() {
       const sp = spotFor(info, h);
       if (!sp.ok) return tip('⚠ المكان مشغول');
       showMobilePlaceConfirm(info, sp);
-      tip('اضغط ✓ للتأكيد');
+      
       return;
     }
     const info = phInfo(), h = castRay(r);
@@ -3520,7 +3528,7 @@ function clickCenter() {
     if (!sp.ok) return tip('⚠ المكان مشغول — اختار مكان فاضي');
     const o = placeNow(info, sp.p); if (!o) return;
     try { if (S.playEdit) injectLiveObject(o); } catch (_) {}
-    sel((o.type === 'respawn' || o.type === 'online_spawn') ? null : o.id); hier(); chg(); return;
+    if (o.grp != null && grpOf(o.grp) && grpOf(o.grp).cmp) selectGroup(o.grp); else sel((o.type === 'respawn' || o.type === 'online_spawn') ? null : o.id); hier(); chg(); return;
   }
   // في الاختبار+البناء: اختيار اللاعب → محاور تحريك فقط
   if (S.playEdit && RT && RT.rig && RT.rig.root) {
@@ -3547,7 +3555,7 @@ const AX = [new T.Vector3(1, 0, 0), new T.Vector3(0, 1, 0), new T.Vector3(0, 0, 
    Global = المحاور ثابتة على العالم (الافتراضي). Local = المحاور بتلف مع الكائن. */
 let GZ_SPACE = (function () { try { return localStorage.getItem('hawaGzSpace') === 'local' ? 'local' : 'global'; } catch (_) { return 'global'; } })();
 function gzLocalObj() {
-  if (GZ_SPACE !== 'local') return null;
+  if (GZ_SPACE !== 'local' && S.gz !== 'scale' && S.gz !== 'rotate') return null;   // v2.89.40: الحجم دايماً Local
   const ids = selIds();
   if (ids.length !== 1) return null;
   return OBJ.get(ids[0]) || null;
@@ -3568,7 +3576,7 @@ function refreshGzSpace() {
   const box = document.getElementById('gzSpace');
   if (!box) return;
   const ids = selIds();
-  box.hidden = ids.length !== 1;
+  box.hidden = ids.length !== 1 || S.gz === 'scale' || S.gz === 'rotate';   // الاختيار بس للنقل/التدوير
   box.querySelectorAll('[data-sp]').forEach(b => b.classList.toggle('on', b.dataset.sp === GZ_SPACE));
 }
 function setGzSpace(sp) {
@@ -3585,15 +3593,20 @@ let drag = null;
 /* V245: زاوية نقطة الماوس على مستوى الحلقة (بتتابع الماوس بنسبة 1:1 بدل فرق البيكسل × 0.6).
    نقطة الماوس بتتقاطع مع مستوى الحلقة (المركز + المحور)، وبعدين بنحسب زاويتها حوالين المحور.
    الاتجاه مطابق لـ rotAroundAxis: زاوية موجبة = نفس اتجاه الدوران الموجب للمحور. */
-function ringAngleAt(e, c, ax) {
+function ringAngleAt(e, c, ax, nW) {
   const r = ray(e).ray;
-  const n = AX[ax];
+  const n = nW || AX[ax];
   const dn = r.direction.dot(n);
   if (Math.abs(dn) < 0.12) return null; // الكاميرا على حافة الحلقة: الزاوية مش مستقرة
   const cv = new T.Vector3(c[0], c[1], c[2]);
   const t = cv.clone().sub(r.origin).dot(n) / dn;
   const p = r.origin.clone().addScaledVector(r.direction, t).sub(cv);
   let a, b;
+  if (nW) {
+    const nn = nW.clone().normalize(), rf = Math.abs(nn.y) < .9 ? new T.Vector3(0, 1, 0) : new T.Vector3(1, 0, 0);
+    const u = rf.clone().cross(nn).normalize(), v = nn.clone().cross(u);
+    return Math.atan2(p.dot(v), p.dot(u));
+  }
   if (ax === 0) { a = p.z; b = p.y; }
   else if (ax === 1) { a = -p.z; b = p.x; }
   else { a = p.y; b = p.x; }
@@ -3601,8 +3614,9 @@ function ringAngleAt(e, c, ax) {
 }
 /* يرجّع فرق الدوران بالدرجات من أول لحظة لحد دلوقتي (بيتراكم، فبيدعم أكتر من لفة) */
 function ringDeltaDeg(e, d) {
+  if (d.tan) return (((e.clientX - d.x0) * d.tan.x + (e.clientY - d.y0) * d.tan.y) / d.tan.pxPerRad) * 180 / Math.PI;
   if (d.ringPrev != null) {
-    const a = ringAngleAt(e, d.gc, d.ax);
+    const a = ringAngleAt(e, d.gc, d.ax, d.nW);
     if (a != null) {
       let x = a - d.ringPrev;
       while (x > Math.PI) x -= 2 * Math.PI;
@@ -3665,7 +3679,28 @@ function startDrag(h, e) {
     try {
       drag.gc = [gizmo.position.x, gizmo.position.y, gizmo.position.z];
       drag.ringAcc = 0;
-      drag.ringPrev = ringAngleAt(e, drag.gc, h.ax);
+      if (!drag.items && h.ax < 3) {
+        const lo = gzLocalObj();
+        if (lo) { drag.nW = gizmoAxisW(h.ax); drag.q0 = new T.Quaternion().setFromEuler(new T.Euler(o.rot[0] * D2R, o.rot[1] * D2R, o.rot[2] * D2R, o.base ? 'YXZ' : 'XYZ')); }
+      }
+      const nn = drag.nW || AX[h.ax], rr0 = ray(e).ray, facing = Math.abs(rr0.direction.dot(nn));
+      if (facing < .38) {
+        /* الحلقة جنب الكاميرا: تدوير بالسحب على مماس الحلقة (ثابت من أي زاوية) */
+        const gc = new T.Vector3(drag.gc[0], drag.gc[1], drag.gc[2]), rc = cv.getBoundingClientRect();
+        const toS = v => { const p = v.clone().project(cam); return {x: rc.left + (p.x + 1) / 2 * rc.width, y: rc.top + (1 - p.y) / 2 * rc.height}; };
+        const rf = Math.abs(nn.y) < .9 ? new T.Vector3(0, 1, 0) : new T.Vector3(1, 0, 0);
+        const bu = rf.clone().cross(nn).normalize(), bv = nn.clone().cross(bu), Rw = 1.2 * gizmo.scale.x;
+        let best = null, bd = 1e9;
+        for (let k = 0; k < 96; k++) {
+          const an = k / 96 * Math.PI * 2, pw = gc.clone().addScaledVector(bu, Math.cos(an) * Rw).addScaledVector(bv, Math.sin(an) * Rw), ps = toS(pw), dd = Math.hypot(ps.x - e.clientX, ps.y - e.clientY);
+          if (dd < bd) { bd = dd; best = {pw, ps}; }
+        }
+        const tw = nn.clone().cross(best.pw.clone().sub(gc)).normalize(), ts = toS(best.pw.clone().addScaledVector(tw, Rw * .05));
+        const tx = ts.x - best.ps.x, ty = ts.y - best.ps.y, tl = Math.hypot(tx, ty) || 1;
+        const pxW = (rc.height / 2) / (Math.tan(cam.fov * Math.PI / 360) * cam.position.distanceTo(gc));
+        drag.tan = {x: tx / tl, y: ty / tl, pxPerRad: Math.max(30, Rw * pxW)};
+        drag.ringPrev = null;
+      } else drag.ringPrev = ringAngleAt(e, drag.gc, h.ax, drag.nW);
     } catch (_) { drag.ringPrev = null; }
   }
   dragLight(h, true);
@@ -3729,8 +3764,8 @@ function fatHits(on) {
     // موبايل: hit أصغر بكتير (كان 0.72/0.6 بيشفط حوالين الجسم)
     // لسه قابل للمس بس مش بياخد نصف الشاشة
     h.m.geometry = h.mode === 'rotate'
-      ? new T.TorusGeometry(1.2, on ? .22 : .28, 8, 48)
-      : new T.CylinderGeometry(on ? .4 : .5, on ? .4 : .5, on ? 1.7 : 1.9, 10);
+      ? new T.TorusGeometry(1.2, on ? .24 : .16, 8, 48)
+      : new T.CylinderGeometry(on ? .42 : .3, on ? .42 : .3, 1.7, 8);
     try { old.dispose(); } catch (_) {}
   }
 }
@@ -3813,7 +3848,16 @@ function doDrag(e) {
     for (const it of drag.items) tf(it.o);
     refreshTf(); return;
   }
-  if (mode === 'rotate') { const dd = ringDeltaDeg(e, drag); o.rot[ax] = e.shiftKey ? Math.round((rot[ax] + dd) / 5) * 5 : rot[ax] + dd; }
+  if (mode === 'rotate') {
+    let dd = ringDeltaDeg(e, drag);
+    if (e.shiftKey) dd = Math.round(dd / 5) * 5;
+    if (drag.q0) {
+      /* v2.89.41: التدوير حوالين محور الكائن نفسه (Local) مش المحاور الرئيسية */
+      const ql = new T.Quaternion().setFromAxisAngle(AX[ax], dd * D2R), qn = drag.q0.clone().multiply(ql);
+      const eu = new T.Euler().setFromQuaternion(qn, o.base ? 'YXZ' : 'XYZ'), fx = (v, old) => { let t = v / D2R; while (t - old > 180) t -= 360; while (t - old < -180) t += 360; return t; };
+      o.rot[0] = fx(eu.x, rot[0]); o.rot[1] = fx(eu.y, rot[1]); o.rot[2] = fx(eu.z, rot[2]);
+    } else o.rot[ax] = rot[ax] + dd;
+  }
   else {
     const dt = axT(ray(e).ray, pos, drag.axW || AX[ax]) - drag.t0;
     if (mode === 'move') {
@@ -3842,12 +3886,14 @@ function thickRedBox(mm) {
 /* ===== تحديد: الكائن نفسه يخضر كشبح (من غير مستطيلات) ===== */
 var GHOST = new Map();
 function ghostClear() {
-  GHOST.forEach(function (s, m) {
+  /* v2.89.48: التلوين على نسخة (clone) خاصة بكل Mesh — الخامة الأصلية المشتركة بين المكعبات ما بتتعدلش */
+  GHOST.forEach(function (s, mesh) {
     try {
-      if (s.em && m.emissive) m.emissive.copy(s.em);
-      if (s.col && m.color) m.color.copy(s.col);
-      m.emissiveIntensity = s.ei; m.transparent = s.tr; m.opacity = s.op; m.depthWrite = s.dw;
-      m.needsUpdate = true;
+      if (mesh.material === s.clone) mesh.material = s.orig;
+      else if (Array.isArray(mesh.material) && s.clone) {
+        mesh.material = mesh.material.map(function (m, i) { return (s.clone[i] && m === s.clone[i]) ? s.orig[i] : m; });
+      }
+      (Array.isArray(s.clone) ? s.clone : [s.clone]).forEach(function (m) { try { m && m.dispose && m.dispose(); } catch (_) {} });
     } catch (_) {}
   });
   GHOST.clear();
@@ -3856,26 +3902,24 @@ function ghostTint(root, red) {
   if (!root || !root.traverse) return;
   const ER = red ? [0.46, 0.06, 0.06] : [0.09, 0.42, 0.19];
   const CR = red ? 0xff2a2a : 0x39ff7a;
+  const tintOne = function (m0) {
+    if (!m0 || !m0.clone) return m0;
+    const m = m0.clone();
+    if (m.emissive) { m.emissive.setRGB(ER[0], ER[1], ER[2]); m.emissiveIntensity = 1; }
+    else if (m.color) { m.color.lerp(new T.Color(CR), 0.6); }
+    else return m0;
+    m.transparent = true;
+    m.opacity = Math.min(m.opacity == null ? 1 : m.opacity, 0.55);
+    m.depthWrite = false;
+    m.needsUpdate = true;
+    return m;
+  };
   root.traverse(function (c) {
-    if (!c.isMesh || !c.material || c.userData.__selOut) return;
-    const list = Array.isArray(c.material) ? c.material : [c.material];
-    for (const m of list) {
-      if (!m || GHOST.has(m)) continue;
-      const s = { em: null, col: null, ei: m.emissiveIntensity, tr: m.transparent, op: m.opacity, dw: m.depthWrite };
-      if (m.emissive) {
-        s.em = m.emissive.clone();
-        m.emissive.setRGB(ER[0], ER[1], ER[2]);
-        m.emissiveIntensity = 1;
-      } else if (m.color) {
-        s.col = m.color.clone();
-        m.color.lerp(new T.Color(CR), 0.6);
-      } else continue;
-      m.transparent = true;
-      m.opacity = Math.min(m.opacity == null ? 1 : m.opacity, 0.55);
-      m.depthWrite = false;
-      m.needsUpdate = true;
-      GHOST.set(m, s);
-    }
+    if (!c.isMesh || !c.material || c.userData.__selOut || GHOST.has(c)) return;
+    const orig = c.material;
+    const clone = Array.isArray(orig) ? orig.map(tintOne) : tintOne(orig);
+    c.material = clone;
+    GHOST.set(c, { orig: orig, clone: clone });
   });
 }
 /* v233: الكائن كان بيفضل أخضر بعد ما يتلغي تحديده: دلوقتي كل تغيير في التحديد بيرجّع الألوان الأصلية الأول ثم بيلوّن المختار بس */
@@ -3927,7 +3971,7 @@ function selOutline(root) {
     const r = (bs && bs.radius) || 1;
     const cen = bs ? bs.center : new T.Vector3();
     // سمك الإطار ثابت تقريباً (مش بيكبر مع الأرضيات الكبيرة)
-    const d = Math.min(0.25, Math.max(0.04, r * 0.08));
+    const d = Math.min(0.07, Math.max(0.012, r * 0.025));   // v2.89.39: إطار التحديد أرفع بكتير
     const s = 1 + d / Math.max(r, 1e-4);
     const mat = new T.MeshBasicMaterial({ color: SEL_BLUE, side: T.BackSide, depthWrite: false });
     const cl = new T.Mesh(g, mat);
@@ -4566,7 +4610,18 @@ function _hideSpawnsTemp(hid) {
     scene.traverse(n => { if (n.visible && n.userData && (n.userData.isSpawn || n.userData.spawnMarker)) { hid.push([n, true]); n.visible = false; } });
   } catch (_) {}
 }
-function sel(id) { _hierMultiMode = false; S.sel = id; S.selSet = (id == null) ? [] : [id]; S.selGroup = null; selSync(); }
+function sel(id, single) {
+  _hierMultiMode = false;
+  /* v2.89.48: جزء من عنصر جاهز (مجموعة cmp) → تحديد العنصر كله، إلا لو طلبنا جزء واحد صراحة (من الهيراركي) */
+  try {
+    const _o = (id != null) ? OBJ.get(id) : null;
+    if (!single && _o && _o.grp != null) {
+      const _g = grpOf(_o.grp);
+      if (_g && _g.cmp) { const mem = grpMembersDeep(_g.id); if (mem.length > 1) { S.selSet = mem.slice(); S.sel = id; S.selGroup = _g.id; selSync(); return; } }
+    }
+  } catch (_) {}
+  S.sel = id; S.selSet = (id == null) ? [] : [id]; S.selGroup = null; selSync();
+}
 function selSync() { try { if (window.HawaPerf && HawaPerf.onSelChange) HawaPerf.onSelChange(window.HawaBridge); } catch (_) {} inspect(); try { hierRevealSel(); } catch (_) { try { hierMark(); } catch (__) {} } selHelper(); try { updGzParamsBtn(); if (S.paramOpen) openParamPanel(true); else closeParamPanel(); } catch (_) {} try { ugizmo(); } catch (_) {} S.dirty = 1; }
 function click(e) {
   const rc = ray(e), r = rc.ray;
@@ -4591,12 +4646,12 @@ function click(e) {
     }
     if (typeof MOB !== 'undefined' && MOB.on) {
       showMobilePlaceConfirm(info, sp);
-      tip('اضغط ✓ للتأكيد');
+      
       return;
     }
     const o = placeNow(info, sp.p); if (!o) return;
     try { if (S.playEdit) injectLiveObject(o); } catch (_) {}
-    sel((o.type === 'respawn' || o.type === 'online_spawn') ? null : o.id); hier(); chg(); return;
+    if (o.grp != null && grpOf(o.grp) && grpOf(o.grp).cmp) selectGroup(o.grp); else sel((o.type === 'respawn' || o.type === 'online_spawn') ? null : o.id); hier(); chg(); return;
   }
   // في الاختبار+البناء: اختيار اللاعب → محاور تحريك فقط
   if (S.playEdit && RT && RT.rig && RT.rig.root) {
@@ -4616,6 +4671,8 @@ function click(e) {
   const h = pickObj(rc);
   if (S.tool === 'delete') { if (h != null) delObj(h); return; }
   if (S.tool === 'boxdel' || S.tool === 'boxsel') return;
+  const _ho = h != null ? OBJ.get(h) : null;
+  if (_ho && _ho.grp != null && !e.altKey) { const _g = grpOf(_ho.grp); if (_g && _g.cmp) { selectGroup(_g.id); return; } }
   sel(h);
 }
 
@@ -5296,7 +5353,8 @@ function openBuildSettings() {
 })();
 
 function armedMobile() {   
-  try { if (typeof MOB !== 'undefined' && MOB.on) { MOB.closeSheets(); S.dirty = 1;  } } catch (_) {}
+  /* v2.89.43: اللوحة ما تتقفلش لوحدها — بس بزر ✕ */
+  try { if (typeof MOB !== 'undefined' && MOB.on) { S.dirty = 1; } } catch (_) {}
 }
 // V243: أدوات الإضافة (اللي بتعرض الجوست وبتحط كائن مع كل كليك)
 function isPlacingTool() {
@@ -5532,8 +5590,8 @@ async function preloadGameAssets() {
   for (const f of HAWA_ASSET_NAMES) {
     if (HAWA_ASSETS[f]) { ok++; continue; }
     try {
-      const r = await fetch(f);
-      if (r.ok) { HAWA_ASSETS[f] = await r.arrayBuffer(); ok++; }
+      const b = await getAssetBuf(f);
+      if (b) ok++;
     } catch (e) { console.warn('preload fail', f, e); }
   }
   return ok;
@@ -5659,14 +5717,20 @@ function packGameData(name, extraMeta) {
 
 async function getAssetBuf(name) {
   if (HAWA_ASSETS[name]) return HAWA_ASSETS[name];
-  try {
-    const r = await fetch(name);
-    if (r.ok) {
-      const buf = await r.arrayBuffer();
-      HAWA_ASSETS[name] = buf;
-      return buf;
-    }
-  } catch (e) {}
+  /* v2.89.42: على الموبايل (APK) السيرفر المحلي مش بيحوّل game/play لـ .html — نجرّب الاسمين */
+  const tryNames = (name === 'game' || name === 'play') ? [name, name + '.html'] : [name];
+  for (const nm of tryNames) {
+    try {
+      const r = await fetch(nm);
+      if (r.ok) {
+        const buf = await r.arrayBuffer();
+        /* لو رجع صفحة غلط بدل الملف (fallback للـ index) نتجاهله */
+        if (/\.(js|css|png|ico)$/i.test(nm) === false && buf.byteLength < 200) continue;
+        HAWA_ASSETS[name] = buf;
+        return buf;
+      }
+    } catch (e) {}
+  }
   return null;
 }
 
@@ -5771,7 +5835,10 @@ const ConvUI = {
 const cvTick = () => new Promise(r => setTimeout(r, 25));
 function dataUrlToU8(dataUrl) {
   const s = String(dataUrl), c = s.indexOf(',');
-  const bin = atob(c > 0 ? s.slice(c + 1) : s);
+  if (c > 0 && s.slice(0, 5) === 'data:' && !/;base64/i.test(s.slice(0, c))) {
+    return new TextEncoder().encode(decodeURIComponent(s.slice(c + 1)));
+  }
+  const bin = atob((c > 0 ? s.slice(c + 1) : s).replace(/[\s\r\n]+/g, ''));
   const arr = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
   return arr;
@@ -5973,46 +6040,42 @@ function auditGameData(data) {
 
 /** ضغط صورة لـ dataURL بحجم مناسب للكارت/المعرض */
 function hawaCompressImageFile(file, maxSide, quality) {
-  return new Promise((resolve, reject) => {
-    if (!file || !/^image\//i.test(file.type || '')) {
-      reject(new Error('الملف مش صورة'));
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      try {
-        let w = img.naturalWidth || img.width;
-        let h = img.naturalHeight || img.height;
-        const ms = maxSide || 1280;
-        if (w > ms || h > ms) {
-          const r = Math.min(ms / w, ms / h);
-          w = Math.round(w * r);
-          h = Math.round(h * r);
-        }
-        const c = document.createElement('canvas');
-        c.width = Math.max(1, w);
-        c.height = Math.max(1, h);
-        const ctx = c.getContext('2d');
-        ctx.drawImage(img, 0, 0, c.width, c.height);
-        const q = quality != null ? quality : 0.82;
-        let out = c.toDataURL('image/jpeg', q);
-        if (out.length > 900000 && q > 0.55) {
-          out = c.toDataURL('image/jpeg', 0.55);
-        }
-        URL.revokeObjectURL(url);
-        resolve(out);
-      } catch (e) {
-        URL.revokeObjectURL(url);
-        reject(e);
-      }
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('فشل قراءة الصورة'));
-    };
-    img.src = url;
+  /* v2.89.42: قراءة أقوى للموبايل — بنقرا البايتات الأول (FileReader) وبعدين نفك بـ createImageBitmap أو Image،
+     وما بنعتمدش على file.type (بيبقى فاضي أحياناً في أندرويد) */
+  const readDataURL = (f) => new Promise((res, rej) => {
+    if (typeof f === 'string') { res(f); return; }
+    const fr = new FileReader();
+    fr.onload = () => res(fr.result);
+    fr.onerror = () => rej(new Error('فشل قراءة الصورة'));
+    fr.readAsDataURL(f);
   });
+  const draw = (src, w, h) => {
+    const ms = maxSide || 1280;
+    if (w > ms || h > ms) { const r = Math.min(ms / w, ms / h); w = Math.round(w * r); h = Math.round(h * r); }
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, w); c.height = Math.max(1, h);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(src, 0, 0, c.width, c.height);
+    const q = quality != null ? quality : 0.82;
+    let out = c.toDataURL('image/jpeg', q);
+    if (out.length > 900000 && q > 0.55) out = c.toDataURL('image/jpeg', 0.55);
+    return out;
+  };
+  return (async () => {
+    if (!file) throw new Error('الملف مش صورة');
+    const dataUrl = await readDataURL(file);
+    if (typeof dataUrl !== 'string' || dataUrl.indexOf('data:') !== 0) throw new Error('فشل قراءة الصورة');
+    return await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        try { resolve(draw(img, img.naturalWidth || img.width, img.naturalHeight || img.height)); }
+        catch (e) { reject(e); }
+      };
+      img.onerror = () => reject(new Error('فشل قراءة الصورة'));
+      img.src = dataUrl;
+    });
+  })();
 }
 
 /** نافذة بيانات اللعبة الإجبارية قبل التحويل */
@@ -6068,8 +6131,7 @@ function openGameConvertForm() {
         const d = document.createElement('div');
         d.className = 'gmf-gitem';
         const img = document.createElement('img');
-        img.src = URL.createObjectURL(f);
-        img.onload = () => { try { URL.revokeObjectURL(img.src); } catch (_) {} };
+        img.src = f;
         const rm = document.createElement('button');
         rm.type = 'button';
         rm.className = 'gmf-grm';
@@ -6100,15 +6162,18 @@ function openGameConvertForm() {
         showErr('الصورة المصغّرة: ' + (e.message || e));
       }
     };
-    galInp.onchange = () => {
-      const files = Array.from(galInp.files || []).filter(f => /^image\//i.test(f.type || ''));
+    galInp.onchange = async () => {
+      const files = Array.from(galInp.files || []);
       const room = 15 - galleryFiles.length;
       const add = files.slice(0, Math.max(0, room));
-      galleryFiles = galleryFiles.concat(add).slice(0, 15);
-      galInp.value = '';
-      renderGal();
-      if (files.length > room) showErr('تم أخذ أول ' + room + ' صورة فقط (الحد 15)');
-      else showErr('');
+      if (files.length > room) showErr('تم أخذ أول ' + Math.max(0, room) + ' صورة فقط (الحد 15)'); else showErr('');
+      /* نجهّز الصور فوراً وقت الاختيار (قبل ما أندرويد يقفل مرجع الملف) */
+      for (const f of add) {
+        try { galleryFiles.push(await hawaCompressImageFile(f, 1280, 0.78)); }
+        catch (e) { showErr('فشل قراءة صورة: ' + (e.message || e)); }
+        renderGal();
+      }
+      try { galInp.value = ''; } catch (_) {}
     };
     const close = (val) => {
       try { ov.remove(); } catch (_) {}
@@ -6131,7 +6196,7 @@ function openGameConvertForm() {
       try {
         const gallery = [];
         for (const f of galleryFiles) {
-          gallery.push(await hawaCompressImageFile(f, 1280, 0.78));
+          gallery.push(f);
         }
         close({ name, description, thumbnail: thumbData, gallery, authorName: authorName, authorAvatar: '' });
       } catch (e) {
@@ -6266,7 +6331,9 @@ async function convertToGameImpl() {
       ['hawa-mobile-build.css', 'hawa-mobile-build.css'],
       ['hawa-video.js', 'hawa-video.js'], ['hawa-video.css', 'hawa-video.css'],
       ['hawa-video-theme.css', 'hawa-video-theme.css'], ['hawa-video-pro.css', 'hawa-video-pro.css'],
-      ['build.html', 'build.html'], ['OPEN_HAWA.bat', 'OPEN_HAWA.bat'], ['START_SERVER.bat', 'START_SERVER.bat']
+      ['build.html', 'build.html'], ['OPEN_HAWA.bat', 'OPEN_HAWA.bat'], ['START_SERVER.bat', 'START_SERVER.bat'],
+      /* v2.89.42: كل ملفات التشغيل اللي game.html/build.html بيطلبوها — نفس حزمة الكمبيوتر على الموبايل */
+      ['hawa-dir.js', 'hawa-dir.js'], ['hawa-fx.js', 'hawa-fx.js'], ['hawa-joints.js', 'hawa-joints.js'], ['hawa-mobile-build.js', 'hawa-mobile-build.js'], ['hawa-mobile.js', 'hawa-mobile.js'], ['hawa-model-converter.js', 'hawa-model-converter.js'], ['hawa-multisel.js', 'hawa-multisel.js'], ['hawa-net-config.js', 'hawa-net-config.js'], ['hawa-perf-core-batch.js', 'hawa-perf-core-batch.js'], ['hawa-perf-core-cull.js', 'hawa-perf-core-cull.js'], ['hawa-perf-core-read.js', 'hawa-perf-core-read.js'], ['hawa-perf-core-save.js', 'hawa-perf-core-save.js'], ['hawa-start-sync.js', 'hawa-start-sync.js'], ['hawa-updater-banner.js', 'hawa-updater-banner.js'], ['hawa-video-icons.js', 'hawa-video-icons.js'], ['hawa-video-mobile.css', 'hawa-video-mobile.css'], ['hawa-video-store.js', 'hawa-video-store.js'], ['hawa-vr-bridge.js', 'hawa-vr-bridge.js'], ['hawa-vr-editor.js', 'hawa-vr-editor.js'], ['object-anim-picker.js', 'object-anim-picker.js'], ['official_character-hawa_player_original_sobj.js', 'official_character-hawa_player_original_sobj.js'], ['overlay-build.png', 'overlay-build.png'], ['overlay-games.png', 'overlay-games.png'], ['overlay-home.png', 'overlay-home.png'], ['overlay-play.png', 'overlay-play.png'], ['overlay-store.png', 'overlay-store.png'], ['version.js', 'version.js'], ['vr-controller.html', 'vr-controller.html'], ['vr-shapes.js', 'vr-shapes.js']
     ];
     const bufs = new Map(), missing = [];
     let k = 0;
@@ -6377,6 +6444,8 @@ async function convertToGameImpl() {
       mediaFiles: assetMap, warnings: au.warnings
     };
     addF('manifest.json', JSON.stringify(manifest, null, 2));
+    /* v2.89.43: الملفين دول بيتولّدوا للعبة (مش نسخة السيرفر) فمنحسبش حجمهم في التحقق */
+    delete sizes['manifest.json']; delete sizes['player_config.json'];
     addF('README.txt',
       'Hawa Game: ' + data.name + '\n========================\n' +
       'افتح index.html (أو game.html) في Chrome/Edge (مباشرة أو من سيرفر).\n\nالمحتويات:\n' +
@@ -6778,7 +6847,7 @@ async function addGroupPrompt() {
 }
 let _hierMultiMode = false; // true أثناء تحديد متعدد بـ Ctrl من القائمة/العالم
 function selectObjRow(id, multi) {
-  if (!multi) { _hierMultiMode = false; return sel(id); }
+  if (!multi) { _hierMultiMode = false; return sel(id, true); }
   _hierMultiMode = true;
   try { markCtrlUsed(); } catch (_) { ctrlPend = false; }
   const set = new Set(selIds());
@@ -8005,6 +8074,29 @@ const MediaBlobDB = {
   }
 };
 
+/* v2.89.42: تعرّف على نوع الملف من محتواه (magic bytes) — أندرويد كتير بيرجّع file.type فاضي أو من غير امتداد */
+function sniffMediaFromDataUrl(du) {
+  try {
+    if (typeof du !== 'string' || du.slice(0, 5) !== 'data:') return null;
+    const c = du.indexOf(','); if (c < 0 || !/;base64/i.test(du.slice(0, c))) return null;
+    const bin = atob(du.slice(c + 1, c + 1 + 64).replace(/[^A-Za-z0-9+/]/g, '').slice(0, 64 - (64 % 4)));
+    const b = []; for (let i = 0; i < bin.length; i++) b.push(bin.charCodeAt(i));
+    const at = (o, str) => str.split('').every((ch, i) => b[o + i] === ch.charCodeAt(0));
+    if (b[0] === 0x89 && at(1, 'PNG')) return { kind: 'image', mime: 'image/png' };
+    if (b[0] === 0xFF && b[1] === 0xD8) return { kind: 'image', mime: 'image/jpeg' };
+    if (at(0, 'GIF8')) return { kind: 'image', mime: 'image/gif' };
+    if (at(0, 'RIFF') && at(8, 'WEBP')) return { kind: 'image', mime: 'image/webp' };
+    if (at(0, 'BM')) return { kind: 'image', mime: 'image/bmp' };
+    if (at(0, 'RIFF') && at(8, 'WAVE')) return { kind: 'audio', mime: 'audio/wav' };
+    if (at(0, 'ID3') || (b[0] === 0xFF && (b[1] & 0xE0) === 0xE0)) return { kind: 'audio', mime: 'audio/mpeg' };
+    if (at(0, 'OggS')) return { kind: 'audio', mime: 'audio/ogg' };
+    if (at(0, 'fLaC')) return { kind: 'audio', mime: 'audio/flac' };
+    if (at(4, 'ftyp')) return { kind: /M4A|mp4a/.test(String.fromCharCode.apply(null, b.slice(8, 12))) ? 'audio' : 'video', mime: /M4A/.test(String.fromCharCode.apply(null, b.slice(8, 12))) ? 'audio/mp4' : 'video/mp4' };
+    if (b[0] === 0x1A && b[1] === 0x45 && b[2] === 0xDF && b[3] === 0xA3) return { kind: 'video', mime: 'video/webm' };
+    if (at(0, '%PDF')) return { kind: 'pdf', mime: 'application/pdf' };
+  } catch (_) {}
+  return null;
+}
 function storeMediaFile(file, cb, onProgress, folderId) {
   try {
     if (file && file.size > 60 * 1024 * 1024 && typeof tip === 'function') {
@@ -8023,11 +8115,21 @@ function storeMediaFile(file, cb, onProgress, folderId) {
     const id = 'm' + (S.mid++);
     if (!S.media) S.media = {};
     if (!Array.isArray(S.mediaOrder)) S.mediaOrder = [];
-    const kind = mediaKindFrom(file.type, file.name, reader.result);
+    let kind = mediaKindFrom(file.type, file.name, reader.result);
+    let fmime = file.type || '';
+    let rdata = reader.result;
+    if (kind === 'file' || !fmime || /octet-stream/i.test(fmime)) {
+      const sn = sniffMediaFromDataUrl(rdata);
+      if (sn) {
+        kind = sn.kind; fmime = sn.mime;
+        const cc = rdata.indexOf(',');
+        rdata = 'data:' + sn.mime + ';base64' + rdata.slice(cc);
+      }
+    }
     S.media[id] = {
       name: file.name || id,
-      mime: file.type || (kind === 'scene' || kind === 'anim' || kind === 'json' ? 'application/json' : 'application/octet-stream'),
-      data: reader.result,
+      mime: fmime || (kind === 'scene' || kind === 'anim' || kind === 'json' ? 'application/json' : 'application/octet-stream'),
+      data: rdata,
       kind,
       size: file.size || 0,
       addedAt: Date.now(),
@@ -8055,17 +8157,20 @@ function itemMeta(k) {
 /* وضع عنصر جاهز مركّب: كل جزء بيتحط ككائن مستقل في نفس المكان، ومجمّعين بـ group */
 function placePrefab(id, pos) {
   const pf = PREFABS[id]; if (!pf) return null;
-  const grp = 'pf' + S.nid;
+  /* v2.89.48: العنصر الجاهز = مجموعة حقيقية (cmp) — الضغط على أي جزء بيحدد الكل وبيتحرك كله مع بعض */
+  if (!Array.isArray(S.groups)) S.groups = [];
+  const grp = nextGid();
+  S.groups.push({id: grp, name: pf.n, parent: null, open: false, cmp: true, ord: -1e9, color: groupColorAt(S.groups.length)});
   let first = null;
   for (const p of pf.parts) {
     const solidVal = !p.lt;
-    const ex = { name: pf.n + ' · ' + (p.l || p.t), color: p.c, scl: [...p.s], solid: solidVal, group: grp };
+    const ex = { name: pf.n + ' · ' + (p.l || p.t), color: p.c, scl: [...p.s], solid: solidVal, group: grp, grp: grp };
     if (p.r) ex.rot = [...p.r];
     const o = add(p.t, [pos[0] + p.o[0], pos[1] + p.o[1], pos[2] + p.o[2]], ex);
     if (!first) first = o;
   }
   try { tip('✔ تم وضع ' + pf.n); } catch (_) {}
-  try { for (const o of S.objs) if (o.group === grp) snapObjectToGround(o); } catch(_){}
+  try { for (const o of S.objs) if (o.grp === grp) snapObjectToGround(o); } catch(_){}
   return first;
 }
 /* كل مكان الملف ده مربوط فيه ببارمتر (كائنات / سكربتات / كائنات برمجية) */
@@ -14199,6 +14304,23 @@ const HawaWorldView = (() => {
         lookZone = document.createElement('div');
         lookZone.className = 'hwv-look-zone';
         body.appendChild(lookZone);
+        /* v2.89.38: أزرار طلوع / نزول في عارض الوحدة (موبايل) */
+        const udBox = document.createElement('div');
+        udBox.className = 'hwv-updown';
+        udBox.innerHTML = '<button type="button" data-k="Space" aria-label="طلوع">▲</button><button type="button" data-k="ShiftLeft" aria-label="نزول">▼</button>';
+        body.appendChild(udBox);
+        udBox.querySelectorAll('button').forEach(b => {
+          const k = b.dataset.k;
+          const on = e => {
+            e.preventDefault(); e.stopPropagation();
+            try { b.setPointerCapture(e.pointerId); } catch (_) {}
+            if (!fly) { const fb = api.ov && api.ov.querySelector('[data-hwv-fly]'); if (fb) fb.click(); else fly = true; }
+            keys[k] = true; b.classList.add('on');
+          };
+          const off = () => { keys[k] = false; b.classList.remove('on'); };
+          b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off);
+          b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
+        });
         const hint = body.querySelector('.hwv-hint');
         if (hint) {
           hint.classList.add('hwv-hint-mobile');
@@ -15703,7 +15825,7 @@ function save() {
           try { localStorage.setItem('hawa_mproj_folder_' + mpid, HawaDeviceFS.safeName(pname)); } catch (_) {}
           HawaDeviceFS.saveFullProject(st.uri, pname, snap).then(r => {
             try { console.log('[Hawa SAF] project saved', r); } catch (_) {}
-            try { if (typeof tip === 'function') tip('✔ اتحفظ في المجلد: ' + ((r && r.path) || pname)); } catch (_) {}
+            
           }).catch(e => {
             console.warn('SAF full project save', e);
             try { if (typeof tip === 'function') tip('⚠ فشل الحفظ في المجلد: ' + (e && e.message || e)); } catch (_) {}
@@ -18669,6 +18791,13 @@ const VoiceChat = {
       if (!this._silentCtx || this._silentCtx.state === 'closed') this._silentCtx = new AC();
       if (this._silentCtx.state === 'suspended') this._silentCtx.resume().catch(() => {});
       const dst = this._silentCtx.createMediaStreamDestination();
+      /* v2.89.48: تراك «الصمت» الحقيقي مبيبعتش باكتات فالاتصال بيفضل خامل (حركة/بنج مش مستقرين والصوت مش بيوصل لناس). إشارة شبه معدومة (غير مسموعة) بتخلي الاتصال شغال دايماً زي لما المايك يكون مفتوح */
+      try {
+        const ctx = this._silentCtx, osc = ctx.createOscillator(), g = ctx.createGain();
+        osc.frequency.value = 30; g.gain.value = 0.0006;
+        osc.connect(g); g.connect(dst); osc.start();
+        this._silentOsc = osc;
+      } catch (_) {}
       this._silentTr = dst.stream.getAudioTracks()[0] || null;
       return this._silentTr;
     } catch (_) { return null; }
@@ -19441,6 +19570,106 @@ Object.assign(VoiceChat, {
     c.panner.maxDistance = +P.distance.max || 60;
     c.panner.rolloffFactor = +P.distance.rolloff || 1.2;
     this._applyRoute(e);
+  },
+  /* ===== v2.89.45: السماع من غير ما أي حد يفتح مايك =====
+     المشكلة: الاتصالات بتتعمل بمسار صامت من سياق صوت متوقف (مفيش لمسة لسه)، فالطرف التاني مكانش بيسمع
+     إلا بعد ما الاتنين يفتحوا المايك (فتح المايك كان بيعيد بناء المكالمات). دلوقتي نفس إعادة البناء بتحصل تلقائياً:
+     أول لمسة/ضغطة + أول ما لاعب يتوصل + مراقب بيكتشف إن مفيش صوت داخل ويعيد التوصيل. */
+  _pcFor(pid) {
+    try {
+      const c = this._mediaCalls.get(pid) || this._inCalls.get(pid);
+      if (c && c.peerConnection) return c.peerConnection;
+      if (typeof NetMP !== 'undefined' && NetMP && NetMP._dcMap) { const e = NetMP._dcMap.get(pid); if (e && e.pc) return e.pc; }
+    } catch (_) {}
+    return null;
+  },
+  _allPeerIds() {
+    const ids = new Set();
+    try {
+      if (typeof NetMP !== 'undefined' && NetMP) {
+        if (NetMP.conns) {
+          if (NetMP.conns.forEach) NetMP.conns.forEach((c, id) => { if (id) ids.add(id); else if (c && c.peer) ids.add(c.peer); });
+          else Object.keys(NetMP.conns).forEach(k => ids.add(k));
+        }
+        if (NetMP._dcMap) for (const k of NetMP._dcMap.keys()) ids.add(k);
+        if (NetMP.remotes && NetMP.remotes.forEach) NetMP.remotes.forEach(r => { if (r && r.peerId) ids.add(r.peerId); });
+      }
+    } catch (_) {}
+    return ids;
+  },
+  _kickAll() {
+    try { this._rctxGet(); this._silentTrack(); } catch (_) {}
+    try { if (this._silentCtx && this._silentCtx.state === 'suspended') this._silentCtx.resume().catch(() => {}); } catch (_) {}
+    for (const pid of this._allPeerIds()) {
+      try {
+        const old = this._mediaCalls.get(pid);
+        if (old) { this._mediaCalls.delete(pid); try { old.close(); } catch (_) {} }
+        this._callPeer(pid);
+      } catch (_) {}
+      try {
+        if (NetMP && NetMP._dcMap) { const e = NetMP._dcMap.get(pid); if (e) this._addLanTrack(pid, e); }
+      } catch (_) {}
+    }
+    try { this._replaceAudioOut(); } catch (_) {}
+    try { this._ensureListenAll(); } catch (_) {}
+    try { for (const x of this._remoteAudios.values()) { if (x.el) x.el.play().catch(() => {}); } } catch (_) {}
+  },
+  _kickSoon(n) {
+    const ts = n === 1 ? [250] : [250, 1800, 5000];
+    ts.forEach(ms => setTimeout(() => { try { this._kickAll(); } catch (_) {} }, ms));
+  },
+  _bindUnlock() {
+    if (this._unlock) return;
+    this._unlock = () => {
+      try { this._rctxGet(); } catch (_) {}
+      try { if (this._rctx && this._rctx.state === 'suspended') this._rctx.resume().catch(() => {}); } catch (_) {}
+      try { if (this._silentCtx && this._silentCtx.state === 'suspended') this._silentCtx.resume().catch(() => {}); } catch (_) {}
+      try { if (this.ac && this.ac.state === 'suspended') this.ac.resume().catch(() => {}); } catch (_) {}
+      for (const x of this._remoteAudios.values()) {
+        try { if (x.el) x.el.play().catch(() => {}); } catch (_) {}
+      }
+      try { this._syncAllRoutes(); } catch (_) {}
+      // أول لمسة بعد الدخول: أعد توصيل الصوت (نفس اللي كان بيحصل بس لما تفتح المايك)
+      if (!this._firstKick && this._allPeerIds().size) { this._firstKick = true; this._kickSoon(); }
+    };
+    addEventListener('click', this._unlock, { passive: true });
+    addEventListener('keydown', this._unlock, { passive: true });
+    addEventListener('touchstart', this._unlock, { passive: true });
+    addEventListener('pointerdown', this._unlock, { passive: true });
+  },
+  _startRxWatch() {
+    if (this._rxWatch) return;
+    this._rxStat = new Map(); this._rxKicks = 0;
+    this._rxWatch = setInterval(async () => {
+      try {
+        if (typeof NetMP === 'undefined' || !NetMP || !NetMP.on) return;
+        let dead = 0, total = 0;
+        for (const pid of this._allPeerIds()) {
+          const pc = this._pcFor(pid);
+          if (!pc || !pc.getStats || pc.connectionState === 'new' || pc.connectionState === 'connecting') continue;
+          total++;
+          let pk = 0;
+          try {
+            const st = await pc.getStats();
+            st.forEach(r => { if (r.type === 'inbound-rtp' && (r.kind === 'audio' || r.mediaType === 'audio')) pk += (r.packetsReceived || 0); });
+          } catch (_) {}
+          const prev = this._rxStat.get(pid);
+          this._rxStat.set(pid, { pk, still: prev && prev.pk === pk ? (prev.still || 0) + 1 : 0 });
+          if (pk === 0 && (prev ? prev.still : 0) >= 1) dead++;
+        }
+        // مفيش ولا باكت صوت داخل من أي لاعب بعد ~8 ثواني → أعد التوصيل (بحد أقصى 6 مرات)
+        if (total && dead === total && this._rxKicks < 6) { this._rxKicks++; this._kickAll(); }
+      } catch (_) {}
+    }, 4000);
+  },
+  onPeerConnected(peerId) {
+    try { this._bindUnlock(); this._startRxWatch(); } catch (_) {}
+    this._callPeer(peerId);
+    setTimeout(() => {
+      if (!this._mediaCalls.has(peerId) && !this._inCalls.has(peerId)) this._callPeer(peerId);
+    }, 1500);
+    try { this._attachCodesAudio(); } catch (_) {}
+    this._kickSoon();
   },
   _stopRemote(peerId) {
     const e = this._remoteAudios.get(peerId);
@@ -24469,11 +24698,11 @@ const NetMP = {
     const p = this.pingMs == null ? (isLocal ? 15 : 80) : this.pingMs;
     const j = this._jitterAvg || 0;
     if (isCodes) return 1 / 36;
+    /* v2.89.48: معدل الإرسال ما بقاش بينزل بشدة مع البنج (كان بيعمل حلقة: بنج عالي → إرسال أقل → حركة متقطعة) */
     if (isLan || (p < 35 && j < 6)) return 1 / 32;
-    if (p < 70 && j < 12) return 1 / 24;
-    if (p < 140 && j < 35) return 1 / 20;
-    if (p < 260) return 1 / 14;
-    return 1 / 12;
+    if (p < 140) return 1 / 30;
+    if (p < 260) return 1 / 24;
+    return 1 / 20;
   },
   _applyState(from, msg) {
     const r = this._ensureRemote(msg.slot, msg.name, from, msg.app);
@@ -25884,6 +26113,7 @@ async function _playStartImpl(opts) {
             if (bar && b.parentElement !== bar) bar.appendChild(b);
           }
           try { VoiceChat._startListenLoop(); } catch (_) {}
+          try { VoiceChat._bindUnlock(); VoiceChat._startRxWatch(); } catch (_) {}
           try {
             const unlockOnce = () => {
               try { VoiceChat._unlock && VoiceChat._unlock(); } catch (_) {}
@@ -28879,7 +29109,12 @@ const MOB = {
     if (tBtn) tBtn.onclick = () => { try { if (S.mode === 'play') playStop(); else showTestChoice(); } catch (_) {} };
     // أقسام الشريط العلوي: كائنات / برمجة / كائنات برمجية
     const openSec = (sec) => {
-      try { setSec(sec); } catch (_) {}
+      // v2.89.34: ضغط نفس القسم والشيت مفتوح = قفله؛ غير كده بنفتح/نبدّل القسم بالقوة (من غير ما hide-dock يلغيه)
+      try {
+        const Bd = document.body;
+        if (Bd.classList.contains('sheet-dock') && S.section === sec && sec !== 'video') { this.closeSheets(); return; }
+      } catch (_) {}
+      try { setSec(sec, true); } catch (_) {}
       try {
         document.querySelectorAll('#mBarSecs [data-m-sec]').forEach(b => {
           b.classList.toggle('on', b.getAttribute('data-m-sec') === sec);
@@ -29156,6 +29391,7 @@ const MOB = {
         const a = e.targetTouches[0], b = e.targetTouches[1];
         const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
         this.pinch = { dist, d0: OB.dist };
+        if (this.lookTouch) this.lookTouch.multi = true;
         this.buildTouch = null;
         this.lookTouch = null;
         this.gizmoTouch = false;
@@ -29241,7 +29477,7 @@ const MOB = {
             const t = e.changedTouches[i];
             this.lookTouch = null;
             this.buildTouch = null;
-            if (bt.moved < 12 && performance.now() - bt.t < 320) {
+            if (bt.moved < 5 && !bt.multi && performance.now() - bt.t < 260) {
               const placing = !S.pick && (S.tool === 'place' || S.tool === 'respawn' || S.tool === 'online_spawn');
               if (placing) {
                 const pt = { x: t.clientX, y: t.clientY };
@@ -30284,4 +30520,24 @@ try {
     }, 400);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+
+/* v2.89.46: زر «متجر الكائنات» (ثابت في قسمي البرمجة والكائنات البرمجية) — بيفتح الموقع برا التطبيق */
+(function objStoreBtn() {
+  const URL_STORE = 'https://codak-felhawa.site';
+  document.addEventListener('click', function (e) {
+    const b = e.target && e.target.closest && e.target.closest('[data-objstore]');
+    if (!b) return;
+    e.preventDefault();
+    try {
+      const cap = window.Capacitor;
+      const B = cap && cap.Plugins && cap.Plugins.Browser;
+      if (B && B.open) { B.open({ url: URL_STORE }); return; }
+    } catch (_) {}
+    try {
+      const a = document.createElement('a');
+      a.href = URL_STORE; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove();
+    } catch (_) { try { window.open(URL_STORE, '_blank'); } catch (_2) { location.href = URL_STORE; } }
+  }, true);
 })();

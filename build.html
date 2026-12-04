@@ -77,6 +77,12 @@ button[data-proxy="bStorage"], button[data-proxy="bProjUp"],
 </style>
 <link rel="stylesheet" href="hawa-theme.css">
 <script src="version.js"></script><script>document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('[data-hawa-ver]').forEach(function(e){e.textContent=window.HAWA_VERSION||''});});</script>
+<style id="hawa-objstore-css">
+.hawa-objstore-btn{position:sticky;top:0;z-index:6;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;box-sizing:border-box;margin:0 0 8px;padding:10px 12px;
+  border-radius:12px;border:1px solid rgba(255,190,61,.7);background:linear-gradient(145deg,#ffbe3d,#ff9d1c);color:#1d1204!important;font:900 14px/1.2 Cairo,Tahoma,sans-serif;text-decoration:none;
+  box-shadow:0 4px 14px rgba(0,0,0,.4);cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
+.hawa-objstore-btn:active{filter:brightness(.92);transform:scale(.99)}
+</style>
 </head>
 <body>
 <!-- تبديل الواجهة على الموبايل في الاختبار النصفي: بناء مؤقت ⇄ اختبار حي — أيقونات مضغوطة غير مشتتة -->
@@ -167,6 +173,7 @@ button[data-proxy="bStorage"], button[data-proxy="bProjUp"],
     </div>
 
     <div id="progP" hidden>
+      <a class="hawa-objstore-btn" href="https://codak-felhawa.site" target="_blank" rel="noopener noreferrer" data-objstore="1">🛒 متجر الكائنات</a>
       <div class="sub"><span>ملفات البرمجة</span><span id="pCount" class="mut">0</span></div>
       <div class="row">
         <button type="button" id="pDlAll" class="media-btn" title="تحميل كل ملفات القسم كـ ZIP">⬇ تحميل الكل</button>
@@ -182,6 +189,7 @@ button[data-proxy="bStorage"], button[data-proxy="bProjUp"],
     </div>
 
     <div id="sobjP" hidden>
+      <a class="hawa-objstore-btn" href="https://codak-felhawa.site" target="_blank" rel="noopener noreferrer" data-objstore="1">🛒 متجر الكائنات</a>
       <div class="sub"><span>كائنات برمجية</span><span id="sCount" class="mut">0</span></div>
       <div class="row"><button type="button" id="sModel3d" class="pri" style="width:100%" title="يحمّل ملف توجيهات ثابت: ارفعه للـ AI مع ملف الموديل (FBX / GLB) وهيرجعلك كائن برمجي جاهز">⬇ تحويل موديل 3D</button></div>
       <div class="row sobj-toolbar">
@@ -524,8 +532,6 @@ button[data-proxy="bStorage"], button[data-proxy="bProjUp"],
         <button type="button" class="mf-chip" data-mf-kind="audio">🔊 الأصوات</button>
         <button type="button" class="mf-chip" data-mf-kind="image">🖼 الصور</button>
         <button type="button" class="mf-chip" data-mf-kind="video">🎬 الفيديوهات</button>
-        <button type="button" class="mf-chip" data-mf-kind="scene">🗺 مشاهد</button>
-        <button type="button" class="mf-chip" data-mf-kind="anim">🎞 أنيميشن</button>
         <button type="button" class="mf-chip" data-mf-kind="other">📎 أخرى</button>
       </div>
       <p id="mfHint" hidden></p>

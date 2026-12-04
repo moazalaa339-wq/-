@@ -3419,7 +3419,11 @@ function goPlay(opts) {
   document.addEventListener('DOMContentLoaded', function(){
     var b = document.getElementById('libBackMyGames');
     if (b) b.onclick = function(){
-      if (window.hawaDesktop && window.hawaDesktop.openMyGames) window.hawaDesktop.openMyGames();
+      try { if (typeof net !== 'undefined' && net) { try { net.destroy(true); } catch(_){} net = null; } } catch(_){}
+      try { if (typeof VoiceChat !== 'undefined' && VoiceChat && VoiceChat.destroy) VoiceChat.destroy(); } catch(_){}
+      var d = window.hawaDesktop;
+      if (d && d.returnMyGames) d.returnMyGames();
+      else if (d && d.openMyGames) d.openMyGames();
       else location.href = 'my-games.html?desktop=1';
     };
   });
@@ -3427,7 +3431,11 @@ function goPlay(opts) {
   try {
     var b0 = document.getElementById('libBackMyGames');
     if (b0) b0.onclick = function(){
-      if (window.hawaDesktop && window.hawaDesktop.openMyGames) window.hawaDesktop.openMyGames();
+      try { if (typeof net !== 'undefined' && net) { try { net.destroy(true); } catch(_){} net = null; } } catch(_){}
+      try { if (typeof VoiceChat !== 'undefined' && VoiceChat && VoiceChat.destroy) VoiceChat.destroy(); } catch(_){}
+      var d = window.hawaDesktop;
+      if (d && d.returnMyGames) d.returnMyGames();
+      else if (d && d.openMyGames) d.openMyGames();
       else location.href = 'my-games.html?desktop=1';
     };
   } catch(e){}

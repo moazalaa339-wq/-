@@ -291,3 +291,62 @@ html body.is-mobile #mBar [hidden],
 html body.is-mobile #mSecs [hidden]{
   display:none!important;
 }
+
+/* ===== v2.89.34: شريط الأقسام فوق الغطاء الشفاف — تبديل الأقسام والشيت مفتوح بيشتغل ===== */
+html body.is-mobile:not(.pure-play):not(.mob-live) #mBar{z-index:45!important}
+
+/* ===== v2.89.40: شريط التحديد (نقل/تدوير/حجم...) صغير ومريح، فوق الشاشة، بدون مستطيل كبير — موبايل وكمبيوتر ===== */
+html body:not(.pure-play):not(.mob-live):not(.zz):not(.zy):not(.zx) #gz {
+  position: fixed !important; display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important;
+  align-items: center !important; justify-content: flex-start !important; gap: 5px !important;
+  left: 50% !important; right: auto !important; transform: translateX(-50%) !important;
+  top: calc(var(--mb-top, 56px) + env(safe-area-inset-top, 0px) + 6px) !important; bottom: auto !important;
+  width: auto !important; max-width: calc(100vw - 16px) !important; margin: 0 !important; padding: 2px !important;
+  background: none !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important;
+  overflow-x: auto !important; overflow-y: hidden !important; scrollbar-width: none; z-index: 52 !important; animation: none !important;
+}
+html body:not(.pure-play):not(.mob-live):not(.zz):not(.zy):not(.zx) #gz[hidden] { display: none !important; }
+html body:not(.pure-play):not(.mob-live):not(.zz):not(.zy):not(.zx) #gz::-webkit-scrollbar { display: none; }
+html body:not(.pure-play):not(.mob-live):not(.zz):not(.zy):not(.zx) #gz .gz-row,
+html body:not(.pure-play):not(.mob-live):not(.zz):not(.zy):not(.zx) #gz .gseg {
+  display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; gap: 4px !important; padding: 0 !important;
+  margin: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; position: static !important;
+  transform: none !important; backdrop-filter: none !important; align-items: center !important;
+}
+html body:not(.pure-play):not(.mob-live):not(.zz):not(.zy):not(.zx) #gz .gseg[hidden] { display: none !important; }
+html body:not(.pure-play):not(.mob-live):not(.zz):not(.zy):not(.zx) #gz .gseg + .gseg { border: 0 !important; margin: 0 !important; padding: 0 !important; }
+html body:not(.pure-play):not(.mob-live):not(.zz):not(.zy):not(.zx) #gz button {
+  flex: none !important; width: auto !important; min-width: 40px !important; height: 40px !important; min-height: 40px !important;
+  padding: 2px 6px !important; gap: 1px !important; border-radius: 11px !important; flex-direction: column !important;
+  align-items: center !important; justify-content: center !important; font-size: 9px !important;
+  background: rgba(12, 14, 22, .84) !important; border: 1px solid rgba(255, 255, 255, .13) !important; box-shadow: 0 2px 8px rgba(0,0,0,.35) !important;
+}
+html body:not(.pure-play):not(.mob-live):not(.zz):not(.zy):not(.zx) #gz button svg { width: 16px !important; height: 16px !important; }
+html body:not(.pure-play):not(.mob-live):not(.zz):not(.zy):not(.zx) #gz button i { display: block !important; font-size: 8.5px !important; line-height: 1 !important; font-style: normal; }
+html body:not(.pure-play):not(.mob-live):not(.zz):not(.zy):not(.zx) #gz button.on { background: rgba(45, 226, 196, .24) !important; border-color: rgba(45, 226, 196, .65) !important; }
+html body:not(.pure-play):not(.mob-live):not(.zz):not(.zy):not(.zx) #gz .mb-pos,
+html body:not(.pure-play):not(.mob-live):not(.zz):not(.zy):not(.zx) #gz #gzHint { display: none !important; }
+
+/* ===== v2.89.43: لوحة الأقسام من الشمال، بدون بلور/غطاء، وما بتقفلش غير بزر ✕ (البناء + Hawa Video) ===== */
+html body.is-mobile.sheet-dock #mOverlay{display:none!important;pointer-events:none!important;background:none!important}
+html body.is-mobile:not(.pure-play):not(.mob-live):not(.hv-on) #dock{
+  left:0!important;right:auto!important;top:calc(var(--mb-top,44px) + var(--mb-sat,0px) + 2px)!important;bottom:0!important;
+  height:auto!important;max-height:none!important;width:min(62vw,330px)!important;
+  border-radius:0 16px 16px 0!important;border:1px solid var(--mb-line,rgba(255,255,255,.12))!important;border-left:0!important;
+  box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  transform:translateX(-110%)!important;transition:transform .18s ease!important;
+}
+html body.is-mobile:not(.pure-play):not(.mob-live):not(.hv-on).sheet-dock #dock{transform:none!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important}
+html body.is-mobile:not(.pure-play):not(.mob-live):not(.hv-on) #dock .mb-grab{display:none!important}
+html body.is-mobile:not(.pure-play):not(.mob-live):not(.hv-on) #dock .dock-head{top:0!important}
+html body.is-mobile:not(.pure-play):not(.mob-live):not(.hv-on) #dock .m-close{display:inline-flex!important;align-items:center;justify-content:center;min-width:36px;min-height:36px}
+/* Hawa Video */
+html body.is-mobile.hv-on.hv-open #dock{
+  left:0!important;right:auto!important;top:46px!important;bottom:0!important;height:auto!important;max-height:none!important;
+  width:min(62vw,330px)!important;border-radius:0 16px 16px 0!important;box-shadow:none!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+html body.is-mobile.hv-on.hv-open:not(.sheet-dock) #dock{transform:translateX(-110%)!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important}
+html body.is-mobile.hv-on.hv-open.sheet-dock #dock{transform:none!important;height:auto!important;max-height:none!important;visibility:visible!important;opacity:1!important}
+html body.is-mobile.hv-on.hv-open #videoP{max-height:none!important;height:100%!important;border-radius:0 16px 16px 0!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html body.is-mobile.hv-on.hv-open.sheet-dock #mbVidClose{top:52px!important;bottom:auto!important;right:auto!important;left:calc(min(62vw,330px) - 48px)!important}

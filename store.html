@@ -255,7 +255,7 @@ body.author-mode #searchInpAuthor{display:block}
   <div class="acts">
     <button type="button" class="btn-ghost" id="btnBack">← الرئيسية</button>
     <button type="button" class="btn-dark" id="btnRefresh">↻ تحديث</button>
-    <button type="button" class="btn-teal" id="btnEditScriptUrl" title="تغيير أو تحديث رابط سكربت المتجر">🔗 تحديث رابط السكربت</button>
+    <button type="button" class="btn-teal" id="btnEditScriptUrl" hidden style="display:none!important" title="تغيير أو تحديث رابط سكربت المتجر">🔗 تحديث رابط السكربت</button>
   </div>
 </div>
 <div class="wrap">
@@ -293,12 +293,12 @@ body.author-mode #searchInpAuthor{display:block}
    الفرق: التحميل بيتحفظ مباشرة في مجلد قائمة الألعاب اللي حددته على الموبايل. */
 (function(){
   if (window.hawaDesktop || !window.HawaDeviceFS) return;
-  var DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbwMjoZJuP6xz-WcTq9XGU1RJFG9mMMDj5Er5AmcNfYVZQvvQPVOPe7P1C9MuvnzfX77iQ/exec';
+  var DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbzRZ6pO6t2lq_VDFJGsZ_QVO5dRMZbAmDkPI9DRWs0aP2SlkS8xj_zu38313tW5jGhzVw/exec';
   var URL_KEY = 'hawa_store_script_url';
   var pending = {};
 
   function scriptUrl(){
-    try { return (localStorage.getItem(URL_KEY) || DEFAULT_URL).trim(); } catch (_) { return DEFAULT_URL; }
+    return DEFAULT_URL; /* الرابط ثابت — مفيش تغيير من المستخدم */
   }
   function sep(u){ return u.indexOf('?') >= 0 ? '&' : '?'; }
   function libUri(){
@@ -318,9 +318,24 @@ body.author-mode #searchInpAuthor{display:block}
     return String(n || 'game').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 80) || 'game';
   }
 
+  /* v2.89.36: على أندرويد الطلب بيمشي من CapacitorHttp (بدون CORS). fetch مع cache:no-store كان بيعمل preflight فيفشل "Failed to fetch" */
+  function nativeHttp(){ try { var C = window.Capacitor; return (C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.CapacitorHttp) || null; } catch (_) { return null; } }
+  var lastNativeErr = null;
+  function b64ToBuf(b){ var bin = atob(b), n = bin.length, u = new Uint8Array(n); for (var i = 0; i < n; i++) u[i] = bin.charCodeAt(i); return u.buffer; }
+  async function netText(url){
+    var H = nativeHttp();
+    if (H) { try { var r = await H.get({ url: url, responseType: 'text', connectTimeout: 30000, readTimeout: 60000 }); return typeof r.data === 'string' ? r.data : JSON.stringify(r.data); } catch (e) { /* نكمل بـ fetch */ } }
+    var f = await fetch(url);
+    return await f.text();
+  }
+  async function netBuf(url){
+    var H = nativeHttp();
+    if (H) { try { var r = await H.get({ url: url, responseType: 'arraybuffer', connectTimeout: 30000, readTimeout: 180000, headers: { 'Accept': '*/*' } }); if (typeof r.data === 'string') return b64ToBuf(r.data); if (r.data && r.data.byteLength != null) return r.data; } catch (e) { if (H) lastNativeErr = e; } }
+    try { var f = await fetch(url, { redirect: 'follow' }); return await f.arrayBuffer(); }
+    catch (e2) { throw new Error('تعذر الاتصال بالسكربت (تأكد إن النشر Anyone وإن الرابط /exec، وإنك على APK مش متصفح)' + (lastNativeErr ? ' (' + (lastNativeErr.message || lastNativeErr) + ')' : '') + ' — ' + (e2.message || e2)); }
+  }
   async function getJson(url){
-    var r = await fetch(url, { cache: 'no-store' });
-    var raw = (await r.text()).replace(/^\uFEFF/, '').trim();
+    var raw = (await netText(url)).replace(/^\uFEFF/, '').trim();
     try { return JSON.parse(raw); } catch (_) {
       if (/<!DOCTYPE|<html|accounts\.google|Sign in/i.test(raw)) throw new Error('جوجل رجّع صفحة دخول بدل البيانات — تأكد إن السكربت Anyone');
       throw new Error('رد السكربت مش JSON');
@@ -342,16 +357,74 @@ body.author-mode #searchInpAuthor{display:block}
     });
   }
 
+  function isZipBuf(buf){ var b = new Uint8Array(buf); return b.length >= 50 && b[0] === 0x50 && b[1] === 0x4b; }
+  /* يحاول يستخرج ZIP من أي شكل رد: base64 نصي، JSON فيه base64، أو بايتات خام */
+  function extractZip(buf){
+    if (!buf) return null;
+    if (isZipBuf(buf)) return buf;
+    var txt = '';
+    try { txt = new TextDecoder().decode(new Uint8Array(buf)).replace(/^\uFEFF/, '').trim(); } catch (_) {}
+    if (!txt) return null;
+    function fromB64(t){
+      try { t = String(t).replace(/^data:[^,]*,/, '').replace(/\s+/g, ''); if (t.length < 60 || !/^[A-Za-z0-9+/_-]+=*$/.test(t)) return null;
+        t = t.replace(/-/g, '+').replace(/_/g, '/'); var r = b64ToBuf(t); return isZipBuf(r) ? r : null; } catch (_) { return null; }
+    }
+    var z = fromB64(txt); if (z) return z;
+    try {
+      var j = JSON.parse(txt);
+      if (j && typeof j === 'object') {
+        var keys = ['data', 'base64', 'b64', 'content', 'file', 'zip', 'bytes'];
+        for (var i = 0; i < keys.length; i++) { if (typeof j[keys[i]] === 'string') { var r = fromB64(j[keys[i]]); if (r) return r; } }
+        if (Array.isArray(j.bytes || j.data)) { var arr = j.bytes || j.data; var u = new Uint8Array(arr); if (isZipBuf(u.buffer)) return u.buffer; }
+      }
+    } catch (_) {}
+    return null;
+  }
+  async function netBufFetch(url){
+    var f = await fetch(url, { redirect: 'follow' });
+    return await f.arrayBuffer();
+  }
+  async function netBufNativeText(url){
+    var H = nativeHttp(); if (!H) return null;
+    var r = await H.get({ url: url, responseType: 'text', connectTimeout: 30000, readTimeout: 180000 });
+    var d = r.data; if (d && typeof d === 'object') d = JSON.stringify(d);
+    return new TextEncoder().encode(String(d || '')).buffer;
+  }
   async function download(fileId){
     var u = scriptUrl();
-    var r = await fetch(u + sep(u) + 'action=download&id=' + encodeURIComponent(fileId) + '&t=' + Date.now());
-    var buf = await r.arrayBuffer();
-    var b = new Uint8Array(buf);
-    if (!(b.length >= 50 && b[0] === 0x50 && b[1] === 0x4b)) {
-      var msg = 'السكربت رجّع ملف مش ZIP';
-      try { var j = JSON.parse(new TextDecoder().decode(b)); if (j && j.error) msg = j.error; } catch (_) {}
-      return { ok: false, error: msg };
+    var url = u + sep(u) + 'action=download&id=' + encodeURIComponent(fileId) + '&t=' + Date.now();
+    var url64 = u + sep(u) + 'action=download64&id=' + encodeURIComponent(fileId) + '&t=' + Date.now();
+    var buf = null, firstBuf = null, tries = [
+      /* الأساسي على الموبايل: download64 (JSON فيه ZIP كـ base64) لأن download العادي بيرجّع Blob مش مدعوم من Apps Script */
+      async function(){
+        var raw = (await netText(url64)).replace(/^\uFEFF/, '').trim();
+        var j = null; try { j = JSON.parse(raw); } catch (_) {}
+        if (j && j.ok === false && j.error) throw new Error(j.error);
+        if (j && typeof j.data === 'string') return b64ToBuf(j.data.replace(/\s+/g, ''));
+        return new TextEncoder().encode(raw).buffer;
+      },
+      function(){ return netBuf(url); },
+      function(){ return netBufNativeText(url); },
+      function(){ return netBufFetch(url); }
+    ];
+    var scriptErr = '';
+    for (var ti = 0; ti < tries.length && !buf; ti++) {
+      try {
+        var got = await tries[ti]();
+        if (got && !firstBuf) firstBuf = got;
+        buf = extractZip(got);
+      } catch (e) { if (ti === 0 && e && e.message) scriptErr = e.message; }
     }
+    if (!buf) {
+      var msg = scriptErr || 'السكربت رجّع ملف مش ZIP';
+      var shown = firstBuf ? new Uint8Array(firstBuf) : new Uint8Array(0);
+      var head = '';
+      try { head = new TextDecoder().decode(shown.slice(0, 120)).replace(/\s+/g, ' ').trim(); } catch (_) {}
+      try { var j = JSON.parse(new TextDecoder().decode(shown)); if (j && j.error) msg = j.error; } catch (_) {}
+      if (/<!DOCTYPE|<html|accounts\.google|Sign in/i.test(head)) msg = 'جوجل رجّع صفحة بدل الملف — تأكد إن السكربت منشور Anyone وإن الملف متاح';
+      return { ok: false, error: msg + (shown.length ? ' [حجم ' + shown.length + ' بايت: ' + head.slice(0, 60) + ']' : ' [الرد فاضي]') };
+    }
+    var b = new Uint8Array(buf);
     var tok = 'm' + Date.now() + Math.random().toString(36).slice(2, 8);
     pending[tok] = buf;
     return { ok: true, tempPath: tok, size: buf.byteLength };

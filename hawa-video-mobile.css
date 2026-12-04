@@ -328,7 +328,9 @@ body.is-mobile.hv-on #hvTL .hv-tl-bar [id*="Time"],
 body.is-mobile.hv-on #hvTL .hv-tl-bar .hv-tl-time { white-space: nowrap !important; font-size: 12px; }
 body.is-mobile.hv-on #hvTL .hv-tl-bar label { white-space: nowrap; }
 body.is-mobile.hv-on #hvTL .hv-tl-scroll { -webkit-overflow-scrolling: touch; }
-body.is-mobile.hv-on #hvTL .hv-tl-grip { height: 18px; }
+body.is-mobile.hv-on #hvTL .hv-tl-grip { height: 26px; flex: 0 0 26px; position: relative; touch-action: none !important; z-index: 20; }
+body.is-mobile.hv-on #hvTL .hv-tl-grip::before { content: ''; position: absolute; left: 0; right: 0; top: -22px; bottom: 0; }
+body.is-mobile.hv-on #hvTL .hv-tl-grip i { width: 64px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.45); }
 
 /* ---------- زر فتح/قفل قائمة الأقسام القديم: مابقاش لازم على الموبايل ---------- */
 body.is-mobile.hv-on #hvDockArrow { display: none !important; }
@@ -415,7 +417,7 @@ body.is-mobile.hv-on #hvJoy {
   position: fixed;
   left: calc(14px + env(safe-area-inset-left, 0px));
   bottom: calc(96px + env(safe-area-inset-bottom, 0px));
-  z-index: 13000;
+  z-index: 9;
   touch-action: none;
 }
 #hvJoy .hvj-base {
@@ -469,3 +471,251 @@ body.is-mobile.hv-on #videoP .hv-head { display: flex; align-items: center; gap:
   transition: opacity .18s ease, transform .18s ease;
 }
 #hvCheckFlash.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+/* ===== v2.89.34: Hawa Editor على الموبايل — شريط البناء مخفي، بدله زر رجوع لوضع البناء ===== */
+html body.is-mobile.hv-on:not(.pure-play):not(.mob-live) #mBar,
+html body.is-mobile.hv-on:not(.pure-play):not(.mob-live) #mOverlay { display: none !important; }
+body.is-mobile.hv-on { --hvm-top: 52px; }
+body.is-mobile.hv-on > #hvTopBar {
+  display: flex !important;
+  top: 0 !important; left: 0 !important; right: 0 !important;
+  height: 52px; box-sizing: border-box;
+  padding: max(6px, env(safe-area-inset-top, 0px)) 8px 6px !important;
+  background: rgba(11, 9, 17, .96) !important;
+  border-bottom: 1px solid rgba(255,255,255,.1);
+  z-index: 13000 !important;
+}
+body.is-mobile.hv-on > #hvTopBar > #hvTopBuild { flex: 2 1 0; background: rgba(34,197,94,.22); border-color: rgba(34,197,94,.75); }
+body.is-mobile.hv-on > #hvTopBar > #hvTopProj { flex: 1 1 0; }
+body.is-mobile.hv-on #hvStage { top: 52px !important; }
+
+/* طلوع / نزول جنب الجوي ستيك */
+#hvUpDown { display: none; }
+body.is-mobile.hv-on #hvUpDown {
+  display: flex; flex-direction: column; gap: 10px;
+  position: fixed; left: auto; right: calc(10px + env(safe-area-inset-right, 0px));
+  bottom: calc(100px + env(safe-area-inset-bottom, 0px)); z-index: 9; touch-action: none;
+}
+#hvUpDown button {
+  width: 54px; height: 54px; border-radius: 50%; font-size: 22px; color: #f4efe4;
+  background: rgba(20,16,26,.7); border: 2px solid rgba(255,190,61,.6); touch-action: none; -webkit-user-select: none; user-select: none;
+}
+#hvUpDown button.on { background: rgba(255,190,61,.45); }
+/* الجوي ستيك فوق نافذة الزمن */
+body.is-mobile.hv-on #hvJoy { bottom: calc(var(--hvm-tl) + 56px + env(safe-area-inset-bottom, 0px)); z-index: 9; }
+body.is-mobile.hv-on #hvUpDown { bottom: calc(var(--hvm-tl) + 60px + env(safe-area-inset-bottom, 0px)); }
+/* ✓ / ✕ تأكيد وضع الكائن */
+#hvPlaceBar { position: fixed; right: 64px; top: 38%; display: flex; gap: 10px; z-index: 13500; }
+#hvPlaceBar[hidden] { display: none !important; }
+#hvPlaceBar button {
+  width: 64px; height: 64px; border-radius: 50%; font: 900 32px/1 Cairo, Tahoma, sans-serif; color: #fff;
+  border: 2px solid rgba(255,255,255,.6); box-shadow: 0 6px 18px rgba(0,0,0,.5);
+}
+#hvPlaceOk { background: #16a34a; } #hvPlaceNo { background: #dc2626; }
+/* الشريط الزمني باللمس: المسطرة ومقبض الرأس بيتسحبوا بدون ما الصفحة تتحرك */
+body.is-mobile.hv-on #hvRuler, body.is-mobile.hv-on .hv-ruler-row, body.is-mobile.hv-on .hv-head-cap { touch-action: none; }
+body.is-mobile.hv-on .hv-ruler-row, body.is-mobile.hv-on .hv-ruler { height: 40px; }
+body.is-mobile.hv-on .hv-head-cap { width: 26px; height: 26px; margin-left: -13px; border-radius: 8px; }
+
+/* ===== v2.89.35: تنظيف Hawa Editor على الموبايل (قائمة المشاريع / لوحة الأقسام / الشريط العلوي) ===== */
+/* شريط البناء كله مخفي جوه Hawa Editor */
+html body.is-mobile.hv-on.hv-on:not(.pure-play):not(.mob-live) #mBar,
+html body.is-mobile.hv-on.hv-on:not(.pure-play):not(.mob-live) #mBarSecs,
+html body.is-mobile.hv-on.hv-on:not(.pure-play):not(.mob-live) #mSideBtn,
+html body.is-mobile.hv-on.hv-on:not(.pure-play):not(.mob-live) #mbFocusExit {
+  display: none !important; visibility: hidden !important; pointer-events: none !important;
+}
+/* الشريط العلوي: أزرار لوحدها، من غير مستطيل/إطار حواليها */
+body.is-mobile.hv-on > #hvTopBar {
+  background: none !important; border: 0 !important; box-shadow: none !important;
+  height: auto !important; pointer-events: none !important; justify-content: space-between !important;
+}
+body.is-mobile.hv-on > #hvTopBar > button {
+  flex: 0 0 auto !important; min-height: 38px !important; padding: 6px 16px !important;
+  border-radius: 999px !important; pointer-events: auto !important;
+  background: rgba(20,16,26,.9) !important; font-size: 13px !important;
+}
+body.is-mobile.hv-on > #hvTopBar > #hvTopBuild { background: rgba(21,128,61,.9) !important; border-color: #22c55e !important; }
+body.is-mobile.hv-on:not(.hv-open) > #hvTopBar > #hvTopProj { display: none !important; }
+
+/* لوحة الأقسام (كائنات/حركات/أنيميشن...): مخفية افتراضياً داخل المشروع، تظهر بزر 🧰 وتتقفل بـ ✕ */
+html body.is-mobile.hv-on.hv-open:not(.sheet-dock) #dock {
+  transform: translateY(110%) !important; visibility: hidden !important; opacity: 0 !important; pointer-events: none !important;
+}
+html body.is-mobile.hv-on.hv-open.sheet-dock #dock {
+  height: 50dvh !important; max-height: 50dvh !important; z-index: 12500 !important;
+}
+#mbVidClose { display: none; }
+body.is-mobile.hv-on.hv-open.sheet-dock #mbVidClose {
+  display: flex; align-items: center; justify-content: center;
+  position: fixed; right: 12px; bottom: calc(50dvh - 50px); z-index: 12700;
+  width: 40px; height: 40px; border-radius: 50%; font-size: 18px; color: #fff;
+  background: rgba(220,38,38,.9); border: 1px solid rgba(255,255,255,.5);
+}
+/* قائمة المشاريع (من غير مشروع مفتوح): صفحة كاملة نضيفة تحت الأزرار */
+html body.is-mobile.hv-on:not(.hv-open) #dock {
+  top: 56px !important; bottom: 0 !important; height: auto !important; max-height: none !important;
+  border-radius: 0 !important; border-top: 0 !important; z-index: 12400 !important;
+}
+/* الجوي ستيك وطلوع/نزول: بس وقت ما يكون مشروع مفتوح ولا فيه لوحة مفتوحة */
+body.is-mobile.hv-on:not(.hv-open) #hvJoy, body.is-mobile.hv-on:not(.hv-open) #hvUpDown,
+body.is-mobile.hv-on.sheet-dock #hvJoy, body.is-mobile.hv-on.sheet-dock #hvUpDown { display: none !important; }
+
+/* ===== v2.89.37: علامة ✓ / ✕ فوق الكائن نفسه (الموضع بيتحدد بالـ JS) ===== */
+#hvPlaceBar { position: fixed !important; right: auto !important; top: 40% !important; left: 50% !important; transform: translate(-50%, -100%) !important; z-index: 14500 !important;
+  gap: 8px; padding: 4px 8px; border-radius: 999px; background: rgba(11, 9, 17, .88); border: 1px solid rgba(255,255,255,.18); }
+#hvPlaceBar button { width: 46px !important; height: 46px !important; font-size: 24px !important; }
+
+/* ===== v2.89.37: زر إغلاق قائمة المشاريع ===== */
+#hvProjClose { display: none; }
+body.is-mobile.hv-on:not(.hv-open) #hvProjClose {
+  display: flex; align-items: center; justify-content: center; position: fixed; z-index: 14600;
+  top: calc(env(safe-area-inset-top, 0px) + 62px); right: 12px; width: 42px; height: 42px; border-radius: 50%;
+  font-size: 20px; color: #fff; background: rgba(220,38,38,.92); border: 1px solid rgba(255,255,255,.5);
+}
+
+/* ===== v2.89.38: تظبيط التنسيق لكل المقاسات (موبايل صغير / كبير / أفقي / تابلت) ===== */
+body.is-mobile.hv-on {
+  --hvm-side: clamp(38px, 11vmin, 50px);
+  --hvm-tl: clamp(150px, 30vh, 300px);
+  --hvm-sheet: 50dvh;
+}
+html body.is-mobile.hv-on.hv-open.sheet-dock #dock { height: var(--hvm-sheet) !important; max-height: var(--hvm-sheet) !important; }
+body.is-mobile.hv-on.hv-open.sheet-dock #mbVidClose { bottom: calc(var(--hvm-sheet) - 50px); }
+/* قائمة المشهد: عرض مرن وارتفاع ما يتخطاش الشاشة */
+html body.is-mobile.hv-on #hvStage #hvScenes:not([hidden]) {
+  width: clamp(200px, 62vw, 300px) !important;
+  max-height: calc(100% - var(--hvm-side) * 3 - 24px) !important;
+  font-size: clamp(11px, 3.2vw, 13px);
+}
+/* شاشة صغيرة جداً */
+@media (max-width: 380px) {
+  body.is-mobile.hv-on { --hvm-gut: 6px; --hvm-tl: clamp(140px, 28vh, 250px); }
+  html body.is-mobile.hv-on #hvStage #hvScenes:not([hidden]) { width: min(66vw, 240px) !important; }
+  html body.is-mobile.hv-on #hvStage #hvPipBox:not([hidden]) { width: 108px !important; }
+  body.is-mobile.hv-on #hvTL .hv-tl-bar .hv-btn { font-size: 11px; padding: 0 8px; }
+}
+/* أفقي (الارتفاع قليل): الوقت والطبقات أصغر، وقائمة المشهد جنب عمود الأزرار مش تحته */
+@media (max-height: 480px) {
+  body.is-mobile.hv-on { --hvm-tl: clamp(110px, 40vh, 190px); --hvm-sheet: 68dvh; --hvm-side: 38px; }
+  html body.is-mobile.hv-on #hvStage #hvScenes:not([hidden]) {
+    top: var(--hvm-gut) !important;
+    right: calc(var(--hvm-gut) + var(--hvm-side) + 8px) !important;
+    width: min(40vw, 280px) !important;
+    max-height: calc(100% - var(--hvm-gut) * 2) !important;
+  }
+  html body.is-mobile.hv-on #hvStage #hvPipBox:not([hidden]) { width: 104px !important; }
+  body.is-mobile.hv-on > #hvTopBar { height: 44px; }
+  body.is-mobile.hv-on #hvStage { top: 44px !important; }
+  body.is-mobile.hv-on #hvTL .hv-tl-bar { min-height: 36px; }
+  body.is-mobile.hv-on #hvTL .hv-tl-grip { height: 22px; flex-basis: 22px; }
+  body.is-mobile.hv-on #hvUpDown button { width: 46px; height: 46px; font-size: 19px; }
+  #hvPlaceBar button { width: 42px !important; height: 42px !important; font-size: 21px !important; }
+}
+/* تابلت / شاشة كبيرة */
+@media (min-width: 700px) and (min-height: 500px) {
+  body.is-mobile.hv-on { --hvm-tl: clamp(200px, 32vh, 340px); --hvm-sheet: 46dvh; --hvm-side: 52px; }
+  html body.is-mobile.hv-on #hvStage #hvScenes:not([hidden]) { width: clamp(260px, 30vw, 360px) !important; font-size: 14px; }
+  html body.is-mobile.hv-on #hvStage #hvPipBox:not([hidden]) { width: 180px !important; }
+}
+
+/* ===== v2.89.40: أدوات الكائن في Hawa Video: صف رفيع فوق (تحت شريط الأدوات) بدل نص الشاشة/تحت ===== */
+html body.is-mobile.hv-on #hvStage #hvXfPanel:not([hidden]) {
+  top: calc(var(--hvm-gut) * 2 + var(--hvm-row) + 6px) !important; bottom: auto !important;
+  left: var(--hvm-gut) !important; right: calc(var(--hvm-gut) + var(--hvm-side) + 8px) !important;
+  padding: 2px !important; background: none !important; border: 0 !important; box-shadow: none !important;
+  overflow-x: auto !important; overflow-y: hidden !important; scrollbar-width: none;
+}
+body.is-mobile.hv-on #hvXfPanel::-webkit-scrollbar { display: none; }
+body.is-mobile.hv-on #hvXfPanel .hv-xf-grid { width: max-content !important; min-width: 100% !important; gap: 5px !important; justify-content: flex-start !important; }
+body.is-mobile.hv-on #hvXfPanel .hv-xf-btn {
+  flex: 0 0 auto !important; min-width: 44px !important; height: 40px !important; min-height: 40px !important; padding: 2px 8px !important;
+  background: rgba(12, 14, 22, .84) !important; border: 1px solid rgba(255,255,255,.13) !important; border-radius: 11px !important;
+}
+body.is-mobile.hv-on #hvXfPanel .hv-xf-btn[hidden] { display: none !important; }
+body.is-mobile.hv-on #hvXfPanel .hv-xf-btn.on { background: rgba(45, 226, 196, .24) !important; border-color: rgba(45, 226, 196, .65) !important; }
+body.is-mobile.hv-on #hvXfPanel .hv-xf-ico { font-size: 15px !important; }
+body.is-mobile.hv-on #hvXfPanel .hv-xf-btn > span:not(.hv-xf-ico) { font-size: 9px !important; }
+html body.is-mobile.hv-on #hvStage #hvHint { top: calc(var(--hvm-gut) * 2 + var(--hvm-row) + 54px) !important; }
+/* طلوع/نزول: يمين خالص، فوق نافذة الزمن مباشرة، بعيد عن الأدوات والجوي ستيك */
+body.is-mobile.hv-on #hvUpDown { right: calc(10px + env(safe-area-inset-right, 0px)); bottom: calc(var(--hvm-tl) + 16px); }
+body.is-mobile.hv-on #hvJoy { bottom: calc(var(--hvm-tl) + 16px); }
+/* ✕ لوحة الأقسام: على حافة اللوحة العليا */
+body.is-mobile.hv-on.hv-open.sheet-dock #mbVidClose { bottom: auto; top: calc(100dvh - var(--hvm-sheet) + 8px); right: 12px; z-index: 12800; }
+
+/* ===== v2.89.41: شيل البلور/الخلفية الجامدة من صف أدوات الكائن (موبايل) + زر إغلاق الأقسام ===== */
+html body.is-mobile.hv-on #hvStage #hvXfPanel,
+html body.is-mobile.hv-on #hvStage #hvXfPanel .hv-xf-grid {
+  background: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  box-shadow: none !important; border: 0 !important;
+}
+html body.is-mobile.hv-on #hvStage #hvXfPanel .hv-xf-btn { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+body.is-mobile.hv-on #videoP .hv-head .hv-sec-x { flex: none; min-width: 38px; height: 34px; padding: 0 10px; font-size: 16px; font-weight: 900; }
+
+/* ===== v2.89.41: توزيع أذكى للموبايل — المسرح ياخد أكبر مساحة ===== */
+body.is-mobile.hv-on { --hvm-top: 42px; --hvm-row: 34px; --hvm-tl: clamp(132px, 25vh, 230px); }
+body.is-mobile.hv-on > #hvTopBar { height: 42px; padding-top: max(3px, env(safe-area-inset-top, 0px)) !important; padding-bottom: 3px !important; }
+body.is-mobile.hv-on > #hvTopBar > * { height: 34px; min-height: 0; font-size: 13px; padding-top: 0; padding-bottom: 0; }
+body.is-mobile.hv-on #hvStage { top: 42px !important; }
+html body.is-mobile.hv-on #hvStage #hvStageTools:not([hidden]) { background: rgba(9,13,26,.55) !important; box-shadow: none !important; padding: 2px 3px !important; }
+body.is-mobile.hv-on #hvStageTools .hv-btn, body.is-mobile.hv-on #hvStageTools button { height: 28px !important; min-height: 28px !important; padding: 0 8px !important; font-size: 12px !important; }
+body.is-mobile.hv-on #hvTL .hv-tl-grip { height: 20px; flex-basis: 20px; }
+body.is-mobile.hv-on #hvTL .hv-tl-bar { min-height: 34px; }
+body.is-mobile.hv-on #hvTL .hv-tl-bar .hv-btn { height: 28px !important; min-height: 28px !important; }
+body.is-mobile.hv-on #hvTL { border-radius: 12px 12px 0 0; }
+body.is-mobile.hv-on #hvTL .hv-tl-fold { position: absolute; right: 8px; top: -6px; width: 44px; height: 30px; border: 1px solid rgba(255,255,255,.2); border-radius: 10px; background: rgba(9,13,26,.85); color: #e2e8f0; font-size: 16px; line-height: 1; z-index: 25; touch-action: manipulation; }
+.hv-tl-fold { display: none; }
+body.is-mobile.hv-on .hv-tl-fold { display: block; }
+/* وقت سحب الكائن: الشرائط تبهت وما تاخدش لمس */
+body.is-mobile.hv-on.hv-focus #hvStageTools, body.is-mobile.hv-on.hv-focus #hvXfPanel, body.is-mobile.hv-on.hv-focus #hvTL, body.is-mobile.hv-on.hv-focus #hvTopBar, body.is-mobile.hv-on.hv-focus #hvScenes {
+  opacity: .18 !important; pointer-events: none !important; transition: opacity .12s;
+}
+body.is-mobile.hv-on #hvStageTools, body.is-mobile.hv-on #hvXfPanel, body.is-mobile.hv-on #hvTL { transition: opacity .18s; }
+@media (max-height: 480px) {
+  body.is-mobile.hv-on { --hvm-top: 36px; --hvm-row: 30px; --hvm-tl: clamp(84px, 34vh, 140px); --hvm-sheet: 72dvh; }
+  body.is-mobile.hv-on > #hvTopBar { height: 36px; }
+  body.is-mobile.hv-on > #hvTopBar > * { height: 28px; font-size: 12px; }
+  body.is-mobile.hv-on #hvStage { top: 36px !important; }
+  body.is-mobile.hv-on #hvTL .hv-tl-bar { min-height: 30px; }
+  body.is-mobile.hv-on #hvTL .hv-tl-bar .hv-btn { height: 24px !important; min-height: 24px !important; }
+  body.is-mobile.hv-on #hvStageTools .hv-btn, body.is-mobile.hv-on #hvStageTools button { height: 24px !important; min-height: 24px !important; }
+}
+
+/* أفقي: شريط (البناء / المشاريع) يبقى كبسولة عائمة فوق المسرح جنب الأدوات بدل صف كامل */
+@media (max-height: 480px) and (orientation: landscape) {
+  body.is-mobile.hv-on { --hvm-top: 0px; }
+  body.is-mobile.hv-on > #hvTopBar {
+    right: auto !important; width: 232px; height: 34px; padding: 3px 4px !important; background: none !important; border: 0 !important; gap: 5px;
+    top: max(4px, env(safe-area-inset-top, 0px)) !important; left: 6px !important; z-index: 13000 !important;
+  }
+  body.is-mobile.hv-on > #hvTopBar > * { height: 30px; font-size: 12px; }
+  body.is-mobile.hv-on > #hvTopBar .hv-top-title, body.is-mobile.hv-on > #hvTopBar > span, body.is-mobile.hv-on > #hvTopBar > b { display: none !important; }
+  body.is-mobile.hv-on #hvStage { top: 0 !important; }
+  html body.is-mobile.hv-on #hvStage #hvStageTools:not([hidden]) { left: 244px !important; top: 4px !important; }
+  html body.is-mobile.hv-on #hvStage #hvXfPanel:not([hidden]) { left: 244px !important; top: 44px !important; }
+  html body.is-mobile.hv-on:not(.hv-open) #dock { top: 40px !important; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  body.is-mobile.hv-on > #hvTopBar { direction: ltr !important; justify-content: flex-start !important; width: 236px !important; }
+  body.is-mobile.hv-on > #hvTopBar > #hvTopBuild { flex: 1 1 0; }
+  body.is-mobile.hv-on > #hvTopBar > #hvTopProj { flex: 1 1 0; order: 2; }
+  body.is-mobile.hv-on .brand { display: none !important; }
+}
+@media (max-height: 480px) and (orientation: landscape) { body.is-mobile.hv-on > #hvTopBar::before, body.is-mobile.hv-on > #hvTopBar::after { display: none !important; content: none !important; } }
+@media (max-width: 400px) { body.is-mobile.hv-on > #hvTopBar::before { display: none !important; } body.is-mobile.hv-on > #hvTopBar { gap: 6px !important; } }
+@media (max-height: 480px) and (orientation: landscape) {
+  #hvJoy .hvj-base { width: 100px; height: 100px; } #hvJoy .hvj-knob { width: 44px; height: 44px; }
+  html body.is-mobile.hv-on #hvStage #hvPipBox:not([hidden]) { width: 92px !important; }
+}
+
+
+/* v2.89.42: نافذة الزمن بتطلع فوق العالم (overlay) من غير ما تضغط/تصغّر شاشة العالم */
+body.is-mobile.hv-on #hvStage { position: fixed !important; }
+body.is-mobile.hv-on #hvStage .hv-view {
+  position: absolute !important; left: 0 !important; right: 0 !important; top: 0 !important;
+  bottom: var(--hvm-tl-base, 150px) !important; flex: none !important; height: auto !important;
+}
+body.is-mobile.hv-on #hvTL {
+  position: absolute !important; left: 0 !important; right: 0 !important; bottom: 0 !important;
+  flex: none !important; z-index: 15 !important;
+}

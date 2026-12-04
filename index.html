@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+<script>/* v2.89.43: على الموبايل/الـ APK الرجوع للرئيسية دايماً لـ mode-select مش صفحة الكمبيوتر */
+(function(){try{if(window.hawaDesktop)return;var cap=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform();if(cap||/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)){var q=location.search||'';if(/[?&]desktop=1/.test(q)&&!cap&&!/Android/i.test(navigator.userAgent))return;location.replace('mode-select.html'+(/[?&]intro=1/.test(q)?'?intro=1':''));}}catch(_){}})();
+</script>
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#06050a">
@@ -275,6 +279,7 @@ img, svg {
 <link rel="apple-touch-icon" href="favicon-180.png">
 <link rel="stylesheet" href="hawa-theme.css">
 <script src="version.js"></script><script>document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('[data-hawa-ver]').forEach(function(e){e.textContent=window.HAWA_VERSION||''});});</script>
+<script>(function(){try{if(/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)||(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())){var st=document.createElement('style');st.textContent='.win-chrome,#winChrome{display:none!important}';document.head.appendChild(st);}}catch(_){}})();</script>
 </head>
 <body>
 <div class="win-chrome" id="winChrome" aria-label="أزرار النافذة">
@@ -670,5 +675,6 @@ img, svg {
 </script>
 
 <script src="hawa-updater-banner.js"></script>
+<script>(function(){function r(){try{if(!window.hawaDesktop){var e=document.getElementById('winChrome');if(e)e.remove();var st=document.createElement('style');st.textContent='.win-chrome,#winChrome{display:none!important}';document.head.appendChild(st);}}catch(_){}}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',r);else r();})();</script>
 </body>
 </html>

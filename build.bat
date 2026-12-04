@@ -1,7 +1,7 @@
 @echo off
 REM ============================================================
 REM  Hawa Engine - Build PC installer (Windows)
-REM  نفس اللي بيحصل في الريليس: ملفات تتبع الإيد + ملف التنصيب
+REM  ملف التنصيب فقط (من غير تحميل ملفات تتبع)
 REM  Output: release\HawaEngine Setup *.exe
 REM  Non-interactive: finishes without requiring Enter
 REM ============================================================
@@ -16,22 +16,14 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [1/3] Hand-tracking models (get-hand-models.js: ينزّل الناقص بس)...
-REM نفس الخطوة اللي في npm run dist: الـ Node script بيتأكد من كل الـ 6 ملفات وبينزّل الناقص
-node "%~dp0get-hand-models.js"
-if errorlevel 1 (
-  echo [ERROR] Could not download hand-tracking models. Check internet connection.
-  exit /b 1
-)
-
-echo [2/3] Installing packages...
+echo [1/2] Installing packages...
 call npm.cmd install --no-fund --no-audit
 if errorlevel 1 (
   echo [ERROR] npm install failed. Check internet connection and try again.
   exit /b 1
 )
 
-echo [3/3] Building installer...
+echo [2/2] Building installer...
 set CI=1
 call npm.cmd run dist
 if errorlevel 1 (

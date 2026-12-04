@@ -1250,6 +1250,16 @@
   /* ---------- الجيزمو: مقابض نقل / تدوير / حجم على الكائن المحدد ---------- */
   const AXC = ['#ef4444', '#22c55e', '#3b82f6'];
   function axV(i) { return [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)][i]; }
+  /* v2.89.40: محاور محلية — الحجم دايماً Local، والنقل يختار Global/Local (بيتذكر) */
+  function gzSpace() { if (!st.space) { try { st.space = localStorage.getItem('hawaVSpace') === 'local' ? 'local' : 'global'; } catch (_) { st.space = 'global'; } } return st.space; }
+  function gzLocalOn() {
+    const os = selObjs();
+    if (os.length !== 1 || st.selComp) return null;
+    if (st.gmode === 'scale' || st.gmode === 'rotate' || (st.gmode === 'move' && gzSpace() === 'local')) return os[0];
+    return null;
+  }
+  function gzQuat(o) { return new THREE.Quaternion().setFromEuler(new THREE.Euler((o.rot[0] || 0) * Math.PI / 180, (o.rot[1] || 0) * Math.PI / 180, (o.rot[2] || 0) * Math.PI / 180, o.kind === 'camera' ? 'YXZ' : 'XYZ')); }
+  function axW(i) { const v = axV(i), o = gzLocalOn(); return o ? v.applyQuaternion(gzQuat(o)) : v; }
   function gzMat(c) { const m = new THREE.MeshBasicMaterial({ color: c, depthTest: false, transparent: true, opacity: .95 }); m.userData.base = c; return m; }
   function gzHit() { const m = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0 }); m.userData.hit = true; return m; }
   function buildGizmo() {
@@ -1261,18 +1271,18 @@
       const col = AXC[i];
       const mk = gm => { const gp = new THREE.Group(); gp.userData = { gm: gm, axis: i }; gp.rotation.set(arrowRot[i][0], arrowRot[i][1], arrowRot[i][2]); return gp; };
       const mv = mk('move'), sc = mk('scale');
-      const sh1 = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, 1.2, 10), gzMat(col)); sh1.position.y = .6;
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(.13, .32, 14), gzMat(col)); tip.position.y = 1.36;
-      const hit1 = new THREE.Mesh(new THREE.CylinderGeometry(.16, .16, 1.5, 6), gzHit()); hit1.position.y = .75;
+      const sh1 = new THREE.Mesh(new THREE.CylinderGeometry(.028, .028, 1.2, 8), gzMat(col)); sh1.position.y = .6;
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(.12, .32, 14), gzMat(col)); tip.position.y = 1.36;
+      const hit1 = new THREE.Mesh(new THREE.CylinderGeometry(.22, .22, 1.5, 6), gzHit()); hit1.position.y = .75;
       mv.add(sh1, tip, hit1);
-      const sh2 = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, 1.2, 10), gzMat(col)); sh2.position.y = .6;
-      const box = new THREE.Mesh(new THREE.BoxGeometry(.2, .2, .2), gzMat(col)); box.position.y = 1.36;
-      const hit2 = new THREE.Mesh(new THREE.CylinderGeometry(.16, .16, 1.5, 6), gzHit()); hit2.position.y = .75;
+      const sh2 = new THREE.Mesh(new THREE.CylinderGeometry(.028, .028, 1.2, 8), gzMat(col)); sh2.position.y = .6;
+      const box = new THREE.Mesh(new THREE.BoxGeometry(.16, .16, .16), gzMat(col)); box.position.y = 1.36;
+      const hit2 = new THREE.Mesh(new THREE.CylinderGeometry(.22, .22, 1.5, 6), gzHit()); hit2.position.y = .75;
       sc.add(sh2, box, hit2);
       const rg = mk('rotate'); rg.rotation.set(0, 0, 0);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(.95, .045, 8, 56), gzMat(col));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(.95, (IS_PHONE_UI ? .05 : .03), 8, 72), gzMat(col));
       ring.rotation.set(ringRot[i][0], ringRot[i][1], ringRot[i][2]);
-      const hitR = new THREE.Mesh(new THREE.TorusGeometry(.95, .16, 6, 40), gzHit());
+      const hitR = new THREE.Mesh(new THREE.TorusGeometry(.95, (IS_PHONE_UI ? .3 : .13), 6, 48), gzHit());
       hitR.rotation.set(ringRot[i][0], ringRot[i][1], ringRot[i][2]);
       rg.add(ring, hitR);
       root.add(mv, sc, rg);
@@ -1329,6 +1339,10 @@
   }
   // مجموع الزاوية من أول الدراج (بالدرجات). كل حركة بتضيف الفرق الصغير بس، فمفيش قفزات
   function ringDeg(d, e) {
+    if (d.tan) {
+      const along = (e.clientX - d.sx) * d.tan.x + (e.clientY - d.sy) * d.tan.y;
+      return along / d.tan.pxPerRad * 180 / Math.PI;
+    }
     const th = ringAngle(e, d.c, d.B);
     if (th !== null) {
       if (d.thPrev == null) d.thPrev = th;
@@ -1378,6 +1392,7 @@
       const ch = gr.userData.compMap.get(st.selComp.cid);
       if (ch) { gr.updateMatrixWorld(true); ch.getWorldPosition(g.position); }
     }
+    { const lo = gzLocalOn(); if (lo) g.quaternion.copy(gzQuat(lo)); else g.quaternion.identity(); }
     g.scale.setScalar(Math.max(.3, s.ecam.position.distanceTo(g.position) * .085));
     for (const p of g.userData.parts) p.visible = p.userData.gm === st.gmode || (st.gmode === 'scale' && p.userData.gm === 'uniform');
     g.updateMatrixWorld(true);
@@ -2247,7 +2262,7 @@
     cam.aspect = W / H; cam.updateProjectionMatrix();
     if (cg) cg.visible = false;   // جسم الكاميرا نفسه مش بيبان في الفيديو
     const prevT = st.t;
-    const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+    const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4;codecs=avc1.42E01E', 'video/mp4'].find(m => MediaRecorder.isTypeSupported(m)) || '';
     const stream = cv.captureStream(0);
     const track = stream.getVideoTracks()[0];
     const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 6000000 } : {});
@@ -2290,14 +2305,25 @@
       try { setT(prevT); evalObjects(); } catch (_) {}
     };
     rec.onstop = () => {
-      const blob = new Blob(chunks, { type: mime || 'video/webm' });
-      const name = (cur ? cur.name : 'hawa') + '.webm';
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = name;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      const blob = new Blob(chunks, { type: String((rec && rec.mimeType) || mime || 'video/webm').split(';')[0] });
+      const realMime = String((rec && rec.mimeType) || (chunks[0] && chunks[0].type) || mime || 'video/webm');
+      const isMp4 = /mp4/i.test(realMime) && !/webm/i.test(realMime);
+      const name = ((cur ? cur.name : 'hawa') || 'hawa').replace(/[^\w\u0600-\u06FF\-]+/g, '_') + (isMp4 ? '.mp4' : '.webm');
+      const vType = isMp4 ? 'video/mp4' : 'video/webm';
       close(); updateExportBtn();
-      tip('🎬 اتصدّر الفيديو: ' + name + ' (' + Math.round(blob.size / 1024) + ' ك.ب)');
+      const fallbackAnchor = () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      };
+      const okTip = () => tip('🎬 اتصدّر الفيديو: ' + name + ' (' + Math.round(blob.size / 1024) + ' ك.ب)');
+      if (window.HawaDeviceFS && typeof HawaDeviceFS.exportBlob === 'function') {
+        /* موبايل: نفس طريقة تصدير اللعبة (بيتحفظ في التنزيلات عادي) */
+        HawaDeviceFS.exportBlob(blob, name, vType).then(r => {
+          if (r && r.cancelled) tip('تم إلغاء الحفظ'); else okTip();
+        }).catch(() => { fallbackAnchor(); okTip(); });
+      } else { fallbackAnchor(); okTip(); }
     };
     let finishing = false;
     exportJob = { stop: () => { try { if (!finishing) { finishing = true; try { rec.requestData(); } catch (_) {} rec.stop(); } } catch (_) {} } };
@@ -3591,7 +3617,7 @@
     st.selKey = null; st.selLayer = null;
     st.selComp = null;
     renderPane(); renderTL(); syncLockUi();
-    syncXfPanel();
+    syncXfPanel(); try { syncSpUi(); } catch (_) {}
     // إبراز فوري في قائمة المشهد
     try { renderScenes(); } catch (_) {}
     requestAnimationFrame(scrollToSelRow);
@@ -3641,6 +3667,12 @@
       if (btnDup) btnDup.hidden = false;
       if (btnDes) { btnDes.hidden = false; const sp = btnDes.querySelectorAll('span'); if (sp[1]) sp[1].textContent = 'إلغاء'; }
     }
+  }
+  function syncSpUi() {
+    const pan = document.getElementById('hvXfPanel'); if (!pan) return;
+    const os = selObjs();
+    const show = st.gmode === 'move' && os.length === 1 && os[0].kind !== 'camera' && !st.armed;
+    pan.querySelectorAll('.hv-xf-sp').forEach(b => { b.hidden = !show; b.classList.toggle('on', b.dataset.sp === gzSpace()); });
   }
   // الشريط الزمني بيعمل سكرول تلقائي لصف الكائن المحدد (والطبقات بتاعته تحته)
   function scrollToSelRow() {
@@ -3740,6 +3772,30 @@
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
+    /* لمس بصباعين: تقريب/تبعيد (pinch) + تحريك (pan) للكاميرا */
+    const tps = new Map(); let pz = null;
+    const pinfo = () => { const a = Array.from(tps.values()); const dx = a[0].x - a[1].x, dy = a[0].y - a[1].y; return { d: Math.hypot(dx, dy) || 1, mx: (a[0].x + a[1].x) / 2, my: (a[0].y + a[1].y) / 2 }; };
+    cv.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'touch') return;
+      tps.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (tps.size === 2 && cur && !st.viewCam) {
+        const i = pinfo(); pz = { d: i.d, mx: i.mx, my: i.my, dist: st.orb.dist, o: Object.assign({}, st.orb) };
+        st.drag = null; /* الغي أي سحب بصباع واحد */
+      }
+    }, true);
+    window.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'touch' || !tps.has(e.pointerId)) return;
+      tps.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (tps.size >= 2 && pz && cur) {
+        const i = pinfo();
+        st.orb.dist = clamp(pz.dist * (pz.d / i.d), 2, 260);
+        const k = st.orb.dist * .0016, dx = i.mx - pz.mx, dy = i.my - pz.my;
+        st.orb.tx = pz.o.tx - Math.cos(pz.o.yaw) * dx * k; st.orb.tz = pz.o.tz + Math.sin(pz.o.yaw) * dx * k;
+        st.orb.ty = pz.o.ty + dy * k;
+      }
+    });
+    const tend = e => { tps.delete(e.pointerId); if (tps.size < 2) pz = null; };
+    window.addEventListener('pointerup', tend); window.addEventListener('pointercancel', tend);
   }
   function onWheel(e) {
     if (!cur || st.viewCam) return;
@@ -3755,8 +3811,12 @@
     const gy = (p.y != null ? p.y : 0);
     stage.ghost.position.set(snapTo(p.x, .5), gy, snapTo(p.z, .5));
   }
+  /* v2.89.48: تجاهل لمسات الشاشة وقت/بعد تدوير الموبايل (كانت بتحدد كائن لوحدها) */
+  var _rotGuardUntil = 0;
+  (function () { const g = () => { _rotGuardUntil = Date.now() + 700; }; window.addEventListener('orientationchange', g); window.addEventListener('resize', g); })();
   function onDown(e) {
     if (!cur || !stage) return;
+    if (e.pointerType === 'touch' && Date.now() < _rotGuardUntil) return;
     const cv = $('#hvCv');
     if (e.button === 1 || e.button === 2) {
       // سحب الكاميرا بالماوس بيوقف الطيران والمنظور فوراً
@@ -3768,6 +3828,27 @@
     // منظور الشخصية: الضغط بالزر الشمال ما بيحددش حاجة. من غير قفل الماوس، السحب بيلف النظر
     if (st.fly) {
       if (document.pointerLockElement !== cv) { st.drag = { type: 'flylook', x: e.clientX, y: e.clientY, yaw: st.flyYaw, pitch: st.flyPitch }; capturePtr(cv, e); }
+      return;
+    }
+    if (st.armed && e.pointerType === 'touch') {
+      // v2.89.34 لمس: الضغطة بتحط الجوست بس، والوضع الفعلي بزر ✓ (✕ للإلغاء)
+      const tp = placePointAt(e) || groundAtY(e, 0);
+      if (tp) {
+        const ty = (tp.y != null ? tp.y : 0);
+        /* v2.89.42: الكائن بيتحط فعلاً من أول لمسة ويتحدد وتظهر محاور التحريك حواليه، ✓ للتثبيت و ✕ للإلغاء */
+        const pp = [snapTo(tp.x, .5), ty, snapTo(tp.z, .5)];
+        const no = addObject(st.armed.kind, st.armed.key, pp);
+        if (no) {
+          select([no.id]); touch(); syncRecUi();
+          st.armed = null; st.pend = null;
+          if (st.tool === 'place') st.tool = 'select';
+          try { setToolUi(st.tool); } catch (_) {}
+          if (stage && stage.ghost) { stage.scene.remove(stage.ghost); stage.ghost = null; }
+          const hsc = $('#hvStage'); if (hsc) hsc.classList.remove('hv-armed');
+          st.ghostKey = ''; hint('');
+          try { renderPane(); syncXfPanel(); } catch (_) {}
+        }
+      }
       return;
     }
     if (st.armed) {
@@ -3788,7 +3869,8 @@
         const gpos = stage.gizmo.position.clone();
         const r = cv.getBoundingClientRect();
         const toS = v => { const p = v.clone().project(stage.ecam); return { x: (p.x + 1) / 2 * r.width, y: (1 - p.y) / 2 * r.height }; };
-        const a0 = toS(gpos), a1 = toS(gpos.clone().add(axV(gz.axis)));
+        const AXW = (gz.gm === 'move' || gz.gm === 'scale') ? axW(gz.axis) : axV(gz.axis);
+        const a0 = toS(gpos), a1 = toS(gpos.clone().add(AXW));
         const vx = a1.x - a0.x, vy = a1.y - a0.y, L = Math.hypot(vx, vy) || 1;
         // مهم: لو محدد جزء (مكون) نحرّك الجزء مش الأب — غير كده المكعبات/الأجزاء ما تتحركش
         st.drag = {
@@ -3799,11 +3881,37 @@
             return { o: o, x: x, pos: (x.pos || [0, 0, 0]).slice(), rot: (x.rot || [0, 0, 0]).slice(), scl: (x.scl || [1, 1, 1]).slice() };
           })
         };
+        st.drag.axw = AXW; st.drag.local = !!gzLocalOn() && gz.gm === 'move';
         if (gz.gm === 'uniform') { st.drag.c0 = toS(gpos); st.drag.d0 = Math.max(6, Math.hypot(e.clientX - st.drag.c0.x, e.clientY - st.drag.c0.y)); }
-        if (gz.gm === 'rotate') { st.drag.B = ringBasis(axV(gz.axis)); st.drag.c = gpos.clone(); st.drag.thPrev = ringAngle(e, st.drag.c, st.drag.B); st.drag.acc = 0; }
+        if (gz.gm === 'rotate') {
+          const lo = gzLocalOn();
+          const nW = lo ? axW(gz.axis) : axV(gz.axis);
+          st.drag.B = ringBasis(nW); st.drag.c = gpos.clone(); st.drag.acc = 0;
+          st.drag.rq0 = (lo && objs.length === 1) ? gzQuat(lo) : null;
+          st.drag.rEul = (lo && lo.kind === 'camera') ? 'YXZ' : 'XYZ';
+          // لو الحلقة شبه جنب للكاميرا: تدوير بالسحب على مماس الحلقة (ثابت وبيمشي مع الصباع من أي زاوية)
+          const rayD = stage.ray.ray.direction.clone(); stage.ray.setFromCamera(toNdc(e), stage.ecam);
+          const facing = Math.abs(stage.ray.ray.direction.dot(st.drag.B.n));
+          if (facing < .38) {
+            const Rw = .95 * stage.gizmo.scale.x, cs = toS(gpos);
+            let best = null, bd = 1e9;
+            for (let k = 0; k < 96; k++) {
+              const a = k / 96 * Math.PI * 2;
+              const pw = gpos.clone().addScaledVector(st.drag.B.u, Math.cos(a) * Rw).addScaledVector(st.drag.B.v, Math.sin(a) * Rw);
+              const ps = toS(pw), dd = Math.hypot(ps.x - (e.clientX - r.left), ps.y - (e.clientY - r.top));
+              if (dd < bd) { bd = dd; best = { a: a, pw: pw, ps: ps }; }
+            }
+            const tw = st.drag.B.n.clone().cross(best.pw.clone().sub(gpos)).normalize();
+            const ts = toS(best.pw.clone().addScaledVector(tw, Rw * .05));
+            let tx = ts.x - best.ps.x, ty = ts.y - best.ps.y; const tl = Math.hypot(tx, ty) || 1;
+            const dist = stage.ecam.position.distanceTo(gpos);
+            const pxW = (r.height / 2) / (Math.tan(stage.ecam.fov * Math.PI / 360) * dist);
+            st.drag.tan = { x: tx / tl, y: ty / tl, pxPerRad: Math.max(30, Rw * pxW) };
+          } else { st.drag.thPrev = ringAngle(e, st.drag.c, st.drag.B); }
+        }
         // قفل الجيزمو برّه الريكورد لو عليه حركة
         if (!st.recording) {
-          const oo = oById(hit && hit.oid);
+          const oo = objs[0];
           if (oo && movesAt(oo, timeOf(oo))) {
             tip('⛔ الكائن عليه حركة — شغّل الريكورد ● للتعديل');
             stage.gzActive = null; gzPaint(null);
@@ -3825,6 +3933,23 @@
     }
     if (st.tool === 'boxsel' || st.tool === 'boxdel' || !oid) {
       // v2.89.23: التحديد المحيطي (المستطيل) ممنوع في Hawa Editor
+      // v2.89.39: لمس على مكان فاضي (ضغطة سريعة من غير سحب) = إلغاء التحديد والمحاور
+      if (e.pointerType === 'touch' && !oid && !st.armed && st.sel.length) {
+        const sx = e.clientX, sy = e.clientY, t0 = Date.now(), pid = e.pointerId;
+        const done = ev => {
+          if (ev.pointerId !== pid) return;
+          window.removeEventListener('pointerup', done); window.removeEventListener('pointercancel', cancel);
+          if (ev.type === 'pointerup' && !st.pendDup && Date.now() - t0 < 400 && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 10) { select([]); }
+        };
+        const cancel = ev => { window.removeEventListener('pointerup', done); window.removeEventListener('pointercancel', cancel); };
+        window.addEventListener('pointerup', done); window.addEventListener('pointercancel', cancel);
+      }
+      /* لمس على مكان فاضي = لف الكاميرا (صباع واحد). صباعين = تحريك + تقريب (تحت في bindStage) */
+      if (e.pointerType === 'touch' && !oid && !st.armed && st.tool !== 'place') {
+        st.flight = null; if (st.fly) setFly(false);
+        st.drag = { type: 'orb', mode: 'rot', x: e.clientX, y: e.clientY, o: Object.assign({}, st.orb) };
+        capturePtr(cv, e);
+      }
       return;
       st.drag = { type: 'marq', x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, mode: st.tool === 'boxdel' ? 'del' : 'sel', shift: e.shiftKey, moved: false };
       capturePtr(cv, e); return;
@@ -3838,6 +3963,13 @@
       select([oid]);
       // v2.89.23: على اللمس: أول ضغطة تحدد الكائن بس، والسحب بعدها
       if (e.pointerType === 'touch') return;
+    }
+    /* v2.89.48: على اللمس سحب جسم الكائن بيلف الكاميرا بس — التحريك بالمحاور (الجيزمو) فقط */
+    if (e.pointerType === 'touch') {
+      st.flight = null; if (st.fly) setFly(false);
+      st.drag = { type: 'orb', mode: 'rot', x: e.clientX, y: e.clientY, o: Object.assign({}, st.orb) };
+      capturePtr(cv, e);
+      return;
     }
     // تحديد الجزء: كليك على جزء (جناح مثلاً) بيحدده هو لوحده فيتحرك ويتدوّر لوحده. Alt+كليك = الكائن كله. Shift/Ctrl = تحديد متعدد (بدون تغيير الجزء)
     if (hit && oid !== 'cam' && !(e.shiftKey || e.ctrlKey || e.metaKey)) {
@@ -3933,11 +4065,22 @@
       const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
       if (!d.moved && Math.hypot(dx, dy) < 3) return;
       d.moved = true;
+      try { document.body.classList.add('hv-focus'); } catch (_) {}
       if (d.gm === 'rotate' && d.B) {
-        const deg = ringDeg(d, e);
+        let deg = ringDeg(d, e);
+        if (e.shiftKey) deg = Math.round(deg / 15) * 15;
         for (const s of d.start) {
           const x = s.x || s.o;
-          x.rot[d.axis] = e.shiftKey ? Math.round((s.rot[d.axis] + deg) / 15) * 15 : s.rot[d.axis] + deg;
+          if (d.rq0 && d.start.length === 1) {
+            // تدوير حوالين محور الكائن نفسه (Local) مش المحاور الرئيسية
+            const ql = new THREE.Quaternion().setFromAxisAngle(axV(d.axis), deg * Math.PI / 180);
+            const q = d.rq0.clone().multiply(ql);
+            const eu = new THREE.Euler().setFromQuaternion(q, d.rEul);
+            const R = 180 / Math.PI;
+            // نحافظ على أقرب زاوية للقيمة الأصلية عشان ما يحصلش لفّة 360 مفاجئة
+            const fix = (v, o) => { let t = v * R; while (t - o > 180) t -= 360; while (t - o < -180) t += 360; return t; };
+            x.rot[0] = fix(eu.x, s.rot[0]); x.rot[1] = fix(eu.y, s.rot[1]); x.rot[2] = fix(eu.z, s.rot[2]);
+          } else x.rot[d.axis] = s.rot[d.axis] + deg;
         }
         for (const s of d.start) markEdit(s.o);
         evalObjects(); schedulePane();
@@ -3949,7 +4092,12 @@
         const o = s.o;
         const x = s.x || o;
         if (d.gm === 'move') {
-          x.pos[ax] = Math.max(ax === 1 && !isCompTarget(x) ? 0 : -1e4, s.pos[ax] + along / d.pxPerUnit);
+          if (d.local && d.axw) {
+            const dist = along / d.pxPerUnit;
+            x.pos[0] = s.pos[0] + d.axw.x * dist;
+            x.pos[1] = Math.max(isCompTarget(x) ? -1e4 : 0, s.pos[1] + d.axw.y * dist);
+            x.pos[2] = s.pos[2] + d.axw.z * dist;
+          } else x.pos[ax] = Math.max(ax === 1 && !isCompTarget(x) ? 0 : -1e4, s.pos[ax] + along / d.pxPerUnit);
         } else if (d.gm === 'rotate') {
           const deg = along * .6;
           x.rot[ax] = e.shiftKey ? Math.round((s.rot[ax] + deg) / 15) * 15 : s.rot[ax] + deg;
@@ -4077,6 +4225,56 @@
     el.style.width = Math.abs(d.x1 - d.x0) + 'px'; el.style.height = Math.abs(d.y1 - d.y0) + 'px';
   }
 
+  /* ---------- v2.89.34: تأكيد الوضع باللمس (✓ / ✕) ---------- */
+  function pendUi(on) {
+    let w = document.getElementById('hvPlaceBar');
+    if (!w) {
+      w = document.createElement('div'); w.id = 'hvPlaceBar'; w.hidden = true;
+      w.innerHTML = '<button type="button" id="hvPlaceOk" aria-label="تأكيد الوضع">✓</button><button type="button" id="hvPlaceNo" aria-label="إلغاء">✕</button>';
+      document.body.appendChild(w);
+      w.querySelector('#hvPlaceOk').addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation();
+        if (st.pendDup) { st.pendDup = null; pendUi(false); tip('✓ تم'); return; }
+        if (!st.armed || !st.pend) { pendUi(false); return; }
+        const o = addObject(st.armed.kind, st.armed.key, st.pend);
+        if (o) { select([o.id]); touch(); syncRecUi(); }
+        st.pend = null; pendUi(false); disarm();
+      });
+      w.querySelector('#hvPlaceNo').addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation();
+        if (st.pendDup) { const ids = st.pendDup; st.pendDup = null; pendUi(false); try { deleteObjs(ids); } catch (_) {} return; }
+        st.pend = null; pendUi(false); disarm();
+      });
+    }
+    w.hidden = !on;
+    if (!on) { st.pend = null; }
+    if (on) placeBarLoop();
+  }
+  /* v2.89.37: علامة ✓ / ✕ تتحط فوق الكائن نفسه (بتتابعه لو الكاميرا اتحركت) */
+  function placeBarLoop() {
+    const w = document.getElementById('hvPlaceBar');
+    if (!w || w.hidden) return;
+    try {
+      let wp = null;
+      if (st.pend) wp = st.pend;
+      else if (st.pendDup && cur) {
+        const os = cur.objs.filter(o => st.pendDup.indexOf(o.id) >= 0);
+        if (os.length) wp = [os[0].pos[0], os[0].pos[1], os[0].pos[2]];
+      }
+      const host = document.getElementById('hvCv');
+      if (wp && stage && stage.ecam && host) {
+        const r = host.getBoundingClientRect();
+        const v = new THREE.Vector3(wp[0], wp[1] + 1.2, wp[2]).project(stage.ecam);
+        if (v.z < 1) {
+          let x = r.left + (v.x + 1) / 2 * r.width, y = r.top + (1 - v.y) / 2 * r.height;
+          x = Math.max(r.left + 70, Math.min(r.right - 70, x));
+          y = Math.max(r.top + 70, Math.min(r.bottom - 10, y));
+          w.style.left = x + 'px'; w.style.top = y + 'px';
+        }
+      }
+    } catch (_) {}
+    requestAnimationFrame(placeBarLoop);
+  }
   /* ---------- إضافة وحذف ---------- */
   function flashCheck() {
     let el = document.getElementById('hvCheckFlash');
@@ -4087,7 +4285,6 @@
   }
   function addObject(kind, key, pos) {
     if (!cur) return null;
-    flashCheck();
     let label;
     if (kind === 'ready') label = readyName(key);
     else if (kind === 'fx') label = fxName(key);
@@ -4190,6 +4387,8 @@
     }
     select(newIds);                 // النسخ الجديدة بتتحدد على طول
     touch(); renderTL(); renderPane();
+    // موبايل: علامة ✓ فوق لتأكيد النسخة (✕ تمسحها)
+    
     hint('⧉ اتنسخ: ' + names.join('، '));
   }
   function deleteSelectedKey() {
@@ -4219,7 +4418,7 @@
     return true;
   }
   function disarm() {
-    st.armed = null;
+    st.armed = null; try { pendUi(false); } catch (_) {}
     if (st.tool === 'place') st.tool = 'select';
     setToolUi(st.tool);
     if (stage) {
@@ -4883,6 +5082,15 @@
     const wrap = document.createElement('div');
     wrap.id = 'hvJoy';
     wrap.innerHTML = '<div class="hvj-base"><div class="hvj-knob"></div></div>';
+    const ud = document.createElement('div'); ud.id = 'hvUpDown';
+    ud.innerHTML = '<button type="button" data-k="Space" aria-label="طلوع">▲</button><button type="button" data-k="ShiftLeft" aria-label="نزول">▼</button>';
+    document.body.appendChild(ud);
+    ud.querySelectorAll('button').forEach(b => {
+      const k = b.dataset.k;
+      const on = e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (_) {} st.keys[k] = true; b.classList.add('on'); };
+      const off = e => { st.keys[k] = false; b.classList.remove('on'); };
+      b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
+    });
     document.body.appendChild(wrap);
     const base = wrap.querySelector('.hvj-base'), knob = wrap.querySelector('.hvj-knob');
     let pid = null, cx = 0, cy = 0;
@@ -7415,6 +7623,7 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
   function renderDock() {
     const box = $('#videoP');
     if (!box) return;
+    try { document.body.classList.toggle('hv-open', !!cur); } catch (_) {}
     if (!cur) {
       box.innerHTML = `<div class="hv-head"><span class="hv-title">🎬 Hawa Video</span><button type="button" class="hv-btn ghost" data-a="toBuild">🧱 البناء</button></div>`
         + `<div class="hv-card-list">`
@@ -7431,7 +7640,8 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
     }
     const tabs = [['sobj', '🎮 كائنات برمجية'], ['ready', '🧩 كائنات جاهزة'], ['fx', '✨ إضافة الكائنات والمؤثرات'], ['anim', '🎞 الحركات'], ['media', '📁 ملفاتي'], ['coords', '📍 الإحداثيات'], ['world', '🌍 الجو والأماكن']];
     box.innerHTML = `<div class="hv-head"><button type="button" class="hv-btn ghost" data-a="back">⟵ المشاريع</button>`
-      + `<span class="hv-title" title="${esc(cur.name)}" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(cur.name)}</span></div>`
+      + `<span class="hv-title" title="${esc(cur.name)}" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(cur.name)}</span>`
+      + `<button type="button" class="hv-btn danger hv-sec-x" data-a="closeSecs" title="إغلاق الأقسام" aria-label="إغلاق الأقسام">✕</button></div>`
       + `<div class="hv-subtabs">${tabs.map(([k, l]) => `<button type="button" class="hv-btn${st.pane === k ? ' on' : ''}" data-a="pane" data-p="${k}">${l}</button>`).join('')}</div>`
       + `<div id="hvPane"></div>`;
     renderPane();
@@ -7940,7 +8150,7 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
     if (cur) { cur.ui = uiSnap(); try { HawaEngineBridge.videoChg(); } catch (_) {} }
     clearStageGroups();
     applyBlankWorld();
-    cur = null; try { vhReset(); } catch (_) {} clearHud(); st.sel = []; st.armed = null; st.selKey = null;
+    cur = null; try { document.body.classList.remove('hv-open', 'sheet-dock'); } catch (_) {} try { vhReset(); } catch (_) {} clearHud(); st.sel = []; st.armed = null; st.selKey = null;
     renderDock(); refreshStageEmpty(); hint('');
     startLobby();
   }
@@ -8047,6 +8257,7 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
         cur.places = (cur.places || []).filter(x => x.id !== t.dataset.id);
         touch(); renderPane(); return;
       }
+      if (a === 'closeSecs') { try { document.body.classList.remove('sheet-dock', 'sheet-side', 'sheet-more'); } catch (_) {} try { resizeStage(); } catch (_) {} return; }
       if (a === 'back') { closeProject(); return; }
       if (a === 'pane') {
         // ملفاتي = نفس نافذة البناء بالظبط (مش تبويب منفصل)
@@ -8828,7 +9039,7 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
       if (b) b.textContent = (st.moveSpeed < 1 ? '🐢' : (st.moveSpeed >= 3 ? '🚀' : '🐇')) + ' سرعة ' + st.moveSpeed + '×';
       tip('⚡ سرعة التحرك/الطيران: ' + st.moveSpeed + '×');
     });    $$('#hvGm [data-gm]').forEach(b => b.addEventListener('click', () => {
-      st.gmode = b.dataset.gm;
+      st.gmode = b.dataset.gm; try { syncSpUi(); updateGizmo(); } catch (_) {}
       $$('#hvGm [data-gm]').forEach(x => x.classList.toggle('on', x === b));
       hint('وضع: ' + ({ move: 'نقل (Shift = طلوع/نزول)', rotate: 'تدوير', scale: 'حجم' })[st.gmode]);
     }));
@@ -8918,6 +9129,7 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
     stopLobby();
     document.body.classList.remove('hv-on');
     document.body.classList.remove('v248-hv-on');
+    document.body.classList.remove('hv-open', 'sheet-dock');
     try {
       const tbar = document.getElementById('hvTopBar'), bar = document.getElementById('bar');
       if (tbar && bar && tbar.parentElement !== bar) bar.prepend(tbar);
@@ -9233,6 +9445,8 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
             <button type="button" class="hv-xf-btn on" data-gm="move" title="نقل (Shift = طلوع/نزول)"><span class="hv-xf-ico">✥</span><span>نقل</span></button>
             <button type="button" class="hv-xf-btn" data-gm="rotate" title="تدوير"><span class="hv-xf-ico">⟳</span><span>دوران</span></button>
             <button type="button" class="hv-xf-btn" data-gm="scale" title="حجم"><span class="hv-xf-ico">⤢</span><span>حجم</span></button>
+            <button type="button" class="hv-xf-btn hv-xf-sp" data-sp="global" title="محاور عالمية"><span class="hv-xf-ico">🌐</span><span>Global</span></button>
+            <button type="button" class="hv-xf-btn hv-xf-sp" data-sp="local" title="محاور محلية (بتلف مع الكائن)"><span class="hv-xf-ico">📐</span><span>Local</span></button>
             <button type="button" class="hv-xf-btn hv-xf-dup" id="hvDupObj" title="نسخ الكائن المحدد"><span class="hv-xf-ico">⧉</span><span>نسخ</span></button>
             <button type="button" class="hv-xf-btn hv-xf-desel" id="hvDeselect" title="إلغاء التحديد (Esc)"><span class="hv-xf-ico">✕</span><span>إلغاء</span></button>
           </div>
@@ -9274,7 +9488,7 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
         <div class="hv-empty" id="hvEmpty"><b>Hawa Video</b></div>
       </div>
       <div id="hvTL">
-        <div class="hv-tl-grip" id="hvTlGrip" title="اسحب لأعلى / لأسفل: تكبير أو تصغير نافذة الزمن والطبقات (دبل كليك للرجوع)"><i></i></div>
+        <div class="hv-tl-grip" id="hvTlGrip" title="اسحب لأعلى / لأسفل: تكبير أو تصغير نافذة الزمن والطبقات (دبل كليك للرجوع)"><i></i><button type="button" class="hv-tl-fold" id="hvTlFold" aria-label="طي/فرد نافذة الزمن">▾</button></div>
         <div class="hv-tl-bar">
           <div class="hv-tl-views">
             <button type="button" class="hv-btn" id="hvViewAll" title="عرض كل الصفوف (عام)">🌐 عام</button>
@@ -10114,10 +10328,19 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
       pipClamp();
     }
   }
+  /* v2.89.41: على الموبايل ارتفاع نافذة الزمن ذكي: بيتحدد حسب الشاشة (طولي/عرضي) إلا لو المستخدم حدده بنفسه */
+  function mobTlAuto() {
+    const H = window.innerHeight, land = window.innerWidth > H;
+    return land ? clamp(Math.round(H * .34), 92, 150) : clamp(Math.round(H * .27), 150, 240);
+  }
   function setTlH(h, persist) {
-    const max = Math.max(TL_MIN + 120, Math.round(window.innerHeight * 0.85));
-    LAYOUT.tlH = clamp(Math.round(h), TL_MIN, max);
+    const mob = document.body.classList.contains('is-mobile');
+    if (mob) { if (persist) LAYOUT.tlUser = true; else if (!LAYOUT.tlUser) h = mobTlAuto(); }
+    const land = window.innerWidth > window.innerHeight;
+    const max = mob ? Math.round(window.innerHeight * (land ? .6 : .65)) : Math.max(TL_MIN + 120, Math.round(window.innerHeight * 0.85));
+    LAYOUT.tlH = clamp(Math.round(h), TL_MIN, Math.max(TL_MIN + 40, max));
     const tl = $('#hvTL'); if (tl) tl.style.height = LAYOUT.tlH + 'px';
+    try { if (document.body.classList.contains('is-mobile')) { document.body.style.setProperty('--hvm-tl', LAYOUT.tlH + 'px'); document.body.style.setProperty('--hvm-tl-base', mobTlAuto() + 'px'); } } catch (_) {}
     if (persist) saveLayout();
     if (isActive() && stage) {
       try { resizeStage(); } catch (_) {}
@@ -10130,8 +10353,10 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
   function pipDefaultPos() {
     // على الموبايل: أسفل شمال المسرح فوق صف أدوات الكائن (عشان ما يتغطّاش)
     const v = pipView();
-    if (IS_PHONE_UI && v && v.clientHeight > 200) {
-      return { x: 8, y: Math.max(60, v.clientHeight - 151) };
+    if (IS_PHONE_UI && v) {
+      // v2.89.41: فوق شمال تحت صفّي الأدوات — بعيد عن الجوي ستيك (تحت) وعن زراير اليمين
+      const land = window.innerWidth > window.innerHeight;
+      return { x: 6, y: land ? 92 : 104 };
     }
     // أسفل شمال المسرح (بعيد عن الأدوات فوق وقائمة المشهد على اليمين)
     return { x: 52, y: 58 };
@@ -10309,6 +10534,7 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
     el.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
       e.preventDefault(); e.stopPropagation();
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
       const start = axis === 'x' ? e.clientX : e.clientY;
       const b0 = base();
       const cls = axis === 'x' ? 'hv-resizing-x' : 'hv-resizing-y';
@@ -10322,6 +10548,14 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
       window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
     });
   }
+  document.addEventListener('click', e => {
+    const b = e.target && e.target.closest ? e.target.closest('.hv-xf-sp') : null;
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    st.space = b.dataset.sp === 'local' ? 'local' : 'global';
+    try { localStorage.setItem('hawaVSpace', st.space); } catch (_) {}
+    try { syncSpUi(); updateGizmo(); } catch (_) {}
+  }, true);
   function bindLayoutGrips() {
     const dg = $('#hvDockGrip');
     if (dg && !dg._bound) {
@@ -10329,11 +10563,26 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
       dragHandle(dg, 'x', () => LAYOUT.dockW, (b, d) => setDockW(b + d, false));
       dg.addEventListener('dblclick', () => setDockW(DOCK_DEF, true));
     }
+    const fold = $('#hvTlFold');
+    if (fold) {
+      const syncFold = () => { fold.textContent = LAYOUT.tlH <= TL_MIN + 10 ? '▴' : '▾'; };
+      ['pointerdown', 'mousedown', 'touchstart'].forEach(ev => fold.addEventListener(ev, e => e.stopPropagation()));
+      fold.addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation();
+        if (LAYOUT.tlH > TL_MIN + 10) { LAYOUT._tlPrev = LAYOUT.tlH; setTlH(TL_MIN, true); }
+        else { LAYOUT.tlUser = false; setTlH(LAYOUT._tlPrev || TL_DEF, false); }
+        syncFold();
+      });
+      syncFold();
+    }
+    // أثناء سحب الكائن: الشرائط تبهت وتبعد عن الطريق عشان الشاشة كلها للمشهد
+    const focusOff = () => { try { document.body.classList.remove('hv-focus'); } catch (_) {} };
+    window.addEventListener('pointerup', focusOff, true); window.addEventListener('pointercancel', focusOff, true);
     const tg = $('#hvTlGrip');
     if (tg && !tg._bound) {
       tg._bound = 1;
-      dragHandle(tg, 'y', () => LAYOUT.tlH, (b, d) => setTlH(b - d, false));
-      tg.addEventListener('dblclick', () => setTlH(TL_DEF, true));
+      dragHandle(tg, 'y', () => LAYOUT.tlH, (b, d) => { LAYOUT.tlUser = true; setTlH(b - d, false); });
+      tg.addEventListener('dblclick', () => { LAYOUT.tlUser = false; setTlH(TL_DEF, true); });
     }
   }
 
@@ -10421,12 +10670,20 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
     });
     const topB = document.getElementById('hvTopBuild');
     if (topB) topB.addEventListener('click', () => {
+      try { if (typeof setSecBuild === 'function') { setSecBuild(); return; } } catch (_) {}
       const b = document.querySelector('#secs [data-sec="objects"]');
       if (b) b.click();
+      try { document.body.classList.remove('sheet-dock', 'sheet-side', 'sheet-more'); } catch (_) {}
     });
+    if (topB && !document.getElementById('hvProjClose')) {
+      const pc = document.createElement('button'); pc.type = 'button'; pc.id = 'hvProjClose'; pc.setAttribute('aria-label', 'إغلاق'); pc.textContent = '✕';
+      pc.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); topB.click(); });
+      document.body.appendChild(pc);
+    }
     const topP = document.getElementById('hvTopProj');
     if (topP) topP.addEventListener('click', () => { if (cur) closeProject(); });
     bindLabelGrip();
+    try { const _stg = document.getElementById('hvStage'); ['hvJoy', 'hvUpDown'].forEach(id => { const el = document.getElementById(id); if (el && _stg && el.parentNode !== _stg) _stg.appendChild(el); }); } catch (_) {}
     loadLayout(); setDockW(LAYOUT.dockW, false); setTlH(LAYOUT.tlH, false); pipClamp();
     applyPanels(false);
     loadPlayer();   // الشخصية الرسمية (ملف official_character) — كانت متعرّفة ومش بتتنادى من غير ما نعرف
