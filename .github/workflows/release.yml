@@ -16,11 +16,38 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # إزالة أي ملفات hand-tracking / MediaPipe قبل البناء
+      - name: Strip hand-tracking / MediaPipe assets
+        shell: bash
+        run: |
+          set -e
+          rm -rf vendor/mediapipe vendor/hand* models/hand* 2>/dev/null || true
+          rm -rf node_modules/@mediapipe 2>/dev/null || true
+          # أي مجلد أو ملف فيه mediapipe / hand landmarker / wasm tracking
+          find . -type d \( -iname '*mediapipe*' -o -iname '*hand*track*' -o -iname '*hand*land*' \) -prune -exec rm -rf {} + 2>/dev/null || true
+          find . -type f \( \
+            -iname '*hand*landmarker*' -o \
+            -iname '*hand*tracking*' -o \
+            -iname '*mediapipe*' -o \
+            -iname 'hand_landmark*' -o \
+            -iname 'palm_detection*' -o \
+            -iname '*hands*.tflite' -o \
+            -iname '*hands*.task' -o \
+            -iname '*hands*.binarypb' \
+          \) ! -path './.git/*' -delete 2>/dev/null || true
+          # تأكيد إن electron-builder مش هيضم vendor tracking
+          if [ -d vendor ]; then
+            echo "vendor/ موجود — بنفضي محتواه المتعلق بالتتبع فقط"
+            rm -rf vendor/mediapipe vendor/hand* 2>/dev/null || true
+          fi
+          echo "=== hand-tracking assets stripped (Windows) ==="
+          ls -la vendor 2>/dev/null || echo "no vendor/"
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      # لا ننزّل نماذج MediaPipe / hand-tracking في الريليس
+      # متعمّد: مش بننزّل نماذج MediaPipe / hand-tracking في الريليس
       # - name: Download hand-tracking models (MediaPipe)
       #   run: node get-hand-models.js
 
@@ -29,6 +56,13 @@ jobs:
 
       - name: Install dependencies
         run: npm install --no-fund --no-audit
+
+      - name: Strip hand-tracking again after npm install
+        shell: bash
+        run: |
+          rm -rf node_modules/@mediapipe vendor/mediapipe 2>/dev/null || true
+          find node_modules -type d -iname '*mediapipe*' -prune -exec rm -rf {} + 2>/dev/null || true
+          echo "post-npm strip done"
 
       - name: Set publish target (owner/repo)
         env:
@@ -46,7 +80,6 @@ jobs:
           else
             echo "WARNING: favicon.ico missing"
           fi
-          # electron-builder يفضّل icon.ico في الجذر أو build/icon.ico
           ls -la favicon.ico build/icon.ico icon.ico 2>/dev/null || true
 
       - name: Verify build files
@@ -63,6 +96,30 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      # إزالة أي ملفات hand-tracking / MediaPipe قبل البناء
+      - name: Strip hand-tracking / MediaPipe assets
+        shell: bash
+        run: |
+          set -e
+          rm -rf vendor/mediapipe vendor/hand* models/hand* 2>/dev/null || true
+          rm -rf node_modules/@mediapipe 2>/dev/null || true
+          find . -type d \( -iname '*mediapipe*' -o -iname '*hand*track*' -o -iname '*hand*land*' \) -prune -exec rm -rf {} + 2>/dev/null || true
+          find . -type f \( \
+            -iname '*hand*landmarker*' -o \
+            -iname '*hand*tracking*' -o \
+            -iname '*mediapipe*' -o \
+            -iname 'hand_landmark*' -o \
+            -iname 'palm_detection*' -o \
+            -iname '*hands*.tflite' -o \
+            -iname '*hands*.task' -o \
+            -iname '*hands*.binarypb' \
+          \) ! -path './.git/*' -delete 2>/dev/null || true
+          if [ -d vendor ]; then
+            rm -rf vendor/mediapipe vendor/hand* 2>/dev/null || true
+          fi
+          echo "=== hand-tracking assets stripped (Android) ==="
+          ls -la vendor 2>/dev/null || echo "no vendor/"
 
       - uses: actions/setup-node@v4
         with:
@@ -89,7 +146,7 @@ jobs:
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" --install "platforms;android-34" "build-tools;34.0.0" "platform-tools"
 
-      # لا ننزّل نماذج MediaPipe / hand-tracking في ريليس الموبايل
+      # متعمّد: مش بننزّل نماذج MediaPipe / hand-tracking في ريليس الموبايل
       # - name: Download hand-tracking models (MediaPipe)
       #   run: node get-hand-models.js
 
@@ -110,6 +167,13 @@ jobs:
 
       - name: Install npm packages
         run: npm install --no-fund --no-audit
+
+      - name: Strip hand-tracking again after npm install
+        shell: bash
+        run: |
+          rm -rf node_modules/@mediapipe vendor/mediapipe 2>/dev/null || true
+          find node_modules -type d -iname '*mediapipe*' -prune -exec rm -rf {} + 2>/dev/null || true
+          echo "post-npm strip done"
 
       - name: Set publish target (update-config.json)
         env:
