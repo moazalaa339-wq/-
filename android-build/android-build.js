@@ -140,7 +140,9 @@ for (const perm of [
   'android.permission.CHANGE_WIFI_MULTICAST_STATE',
   'android.permission.CHANGE_NETWORK_STATE',
   'android.permission.CAMERA',
-  'android.permission.REQUEST_INSTALL_PACKAGES'
+  'android.permission.REQUEST_INSTALL_PACKAGES',
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE'
 ]) {
   if (!mx.includes(perm)) mx = mx.replace('</manifest>', '    <uses-permission android:name="' + perm + '" />\n</manifest>');
 }
@@ -199,7 +201,9 @@ run('npx', ['cap', 'sync', 'android']);
       'android.permission.CHANGE_WIFI_MULTICAST_STATE',
       'android.permission.CHANGE_NETWORK_STATE',
       'android.permission.CAMERA',
-      'android.permission.REQUEST_INSTALL_PACKAGES'
+      'android.permission.REQUEST_INSTALL_PACKAGES',
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE'
     ]) {
       if (!mx2.includes(perm)) mx2 = mx2.replace('</manifest>', '    <uses-permission android:name="' + perm + '" />\n</manifest>');
     }

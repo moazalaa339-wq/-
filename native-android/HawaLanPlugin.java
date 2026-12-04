@@ -574,7 +574,7 @@ public class HawaLanPlugin extends Plugin {
                                 try { s.send(new DatagramPacket(msg, msg.length, InetAddress.getByName(t), BEACON_PORT)); } catch (Throwable ignored) {}
                             }
                         } catch (Throwable ignored) {}
-                        try { Thread.sleep(2000); } catch (InterruptedException e) { break; }
+                        try { Thread.sleep(1000); } catch (InterruptedException e) { break; }
                     }
                 } catch (Throwable ignored) {
                 } finally { try { if (s != null) s.close(); } catch (Throwable ignored) {} }

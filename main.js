@@ -1235,7 +1235,8 @@ function convertWindowToMyGames(win, urlPath) {
       try { win.loadURL(ownOrigin() + '/my-games.html?desktop=1&t=' + Date.now()); } catch (__) {}
     }
   }, 80);
-  setTimeout(() => { if (!quitting) intentionalClose = false; }, 500);
+  // أطول شوية عشان التحويل من اللوبي/اللعب مايتحسبش إغلاق ويقفل المحرك
+  setTimeout(() => { if (!quitting) intentionalClose = false; }, 2000);
   return win;
 }
 

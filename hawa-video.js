@@ -3721,7 +3721,14 @@
         if (!bestC || x.dist < bestC.dist) bestC = x;
       }
     }
-    if (bestC) return bestC;
+    // الافتراضي: الكائن كامل. الجزء بيتحدد بس لو المستخدم فاتح مكونات الكائن (compOpen)
+    if (bestC) {
+      try {
+        const oo = oById(bestC.oid);
+        if (!oo || !oo.compOpen) return { oid: bestC.oid, cid: null, proxy: bestC.proxy, dist: bestC.dist };
+      } catch (_) {}
+      return bestC;
+    }
     let f = list[0];
     if (f.proxy) {
       const alt = list.find(x => x.oid === f.oid && !x.proxy);
@@ -3971,15 +3978,17 @@
       capturePtr(cv, e);
       return;
     }
-    // تحديد الجزء: كليك على جزء (جناح مثلاً) بيحدده هو لوحده فيتحرك ويتدوّر لوحده. Alt+كليك = الكائن كله. Shift/Ctrl = تحديد متعدد (بدون تغيير الجزء)
+    // الافتراضي: الكائن كامل ومتماسك. تحديد جزء فقط لو المكونات مفتوحة (compOpen) أو Alt مضغوط
     if (hit && oid !== 'cam' && !(e.shiftKey || e.ctrlKey || e.metaKey)) {
       const oo = oById(oid);
-      const wantC = (!e.altKey && hit.cid && oo && compById(oo, hit.cid)) ? hit.cid : null;
+      const allowPart = !!(oo && (oo.compOpen || e.altKey));
+      const wantC = (allowPart && hit.cid && oo && compById(oo, hit.cid)) ? hit.cid : null;
       const curC = (st.selComp && st.selComp.oid === oid) ? st.selComp.cid : null;
       if (wantC !== curC) {
         st.selComp = wantC ? { oid: oid, cid: wantC } : null;
         renderTL(); renderScenes(); renderPane(true);
-        if (wantC) tip('🧩 اتحدد الجزء: ' + (compById(oo, wantC).name || '') + ' — Alt+كليك لتحديد الكائن كله');
+        if (wantC) tip('🧩 اتحدد الجزء: ' + (compById(oo, wantC).name || '') + ' — قفل المكونات من القائمة عشان ترجع للكائن كله');
+        else if (oo) tip('تم تحديد الكائن كامل');
       }
     }
     const objs = selObjs();

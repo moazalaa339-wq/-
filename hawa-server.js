@@ -116,7 +116,7 @@ function createHawaServer(opts) {
         const buf = Buffer.from(JSON.stringify({ hawa: 1, id: SELF_ID, port: httpPort }));
         for (const t of broadcastTargets()) { try { udp.send(buf, BEACON_PORT, t, () => {}); } catch (_) {} }
       };
-      beaconTimer = setInterval(send, 2000);
+      beaconTimer = setInterval(send, 1000);
       send();
     } catch (_) {}
   }
@@ -367,7 +367,7 @@ function createHawaServer(opts) {
       const list = [];
       for (const [code, r] of rooms) {
         if (r.started) continue;
-        if (now - (r.lastSeen || r.created) > 20) continue; // المضيف اختفى
+        if (now - (r.lastSeen || r.created) > 45) continue; // المضيف اختفى
         list.push({
           code, name: r.name, gameName: r.gameName || '',
           current: r.players.length, max: r.max || 4, min: r.min || r.max || 4,

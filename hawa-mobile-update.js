@@ -125,20 +125,20 @@
       cancel.onclick = cancelDownload;
       btns.appendChild(cancel);
     } else if (state.phase === 'ready') {
-      mainBtn.textContent = '✅ التحديث جاهز — اضغط للتثبيت';
+      mainBtn.textContent = '✅ التحديث اتنزّل — جاهز للتثبيت اليدوي';
       mainBtn.classList.add('hu-new');
       box.style.display = 'block';
       msg.textContent = 'اكتمل تنزيل v' + state.version;
-      sub.textContent = 'اضغط «تحديث الآن» — سيتم التثبيت تلقائياً.';
-      var inst = document.createElement('button');
-      inst.className = 'primary';
-      inst.textContent = 'تحديث الآن';
-      inst.onclick = installApk;
+      sub.textContent = state.message || 'الملف في مجلد التنزيلات — افتحه وثبّته بنفسك.';
+      var openBtn = document.createElement('button');
+      openBtn.className = 'primary';
+      openBtn.textContent = 'حفظ / فتح الملف';
+      openBtn.onclick = function () { saveOrOpenApk(); };
       var later2 = document.createElement('button');
       later2.className = 'sec';
-      later2.textContent = 'لاحقاً';
+      later2.textContent = 'تمام';
       later2.onclick = function () { box.style.display = 'none'; };
-      btns.appendChild(inst);
+      btns.appendChild(openBtn);
       btns.appendChild(later2);
     } else if (state.phase === 'checking') {
       mainBtn.textContent = 'جاري الفحص…';
@@ -168,7 +168,7 @@
 
   function onMainClick() {
     if (state.phase === 'available') { startDownload(); return; }
-    if (state.phase === 'ready') { installApk(); return; }
+    if (state.phase === 'ready') { saveOrOpenApk(); return; }
     if (state.phase === 'downloading') { box.style.display = 'block'; return; }
     check(true);
   }
@@ -323,16 +323,40 @@
   }
 
   function saveBlobAndReady(blob) {
-    // حاول الحفظ عبر Capacitor Filesystem لو موجود، وإلا Object URL + WebView install bridge
     var name = 'HawaEngine-' + state.version + '.apk';
-    function readyWith(pathOrUrl, isContentUri) {
-      state.localPath = pathOrUrl;
+    state._blob = blob;
+    state._fileName = name;
+
+    function done(msg, path) {
+      state.localPath = path || '';
       state.phase = 'ready';
-      state._isContentUri = !!isContentUri;
+      state.message = msg || ('تم الحفظ: ' + name + ' — افتح مجلد التنزيلات وثبّت الملف بنفسك.');
       try { localStorage.setItem('hawa_pending_apk_ver', state.version); } catch (_) {}
       render();
     }
 
+    // 1) جسر Java: حفظ مباشر في Downloads
+    try {
+      if (window.HawaAndroid && typeof window.HawaAndroid.saveApkToDownloads === 'function') {
+        var reader = new FileReader();
+        reader.onloadend = function () {
+          var b64 = String(reader.result || '').split(',')[1] || '';
+          try {
+            var res = window.HawaAndroid.saveApkToDownloads(name, b64);
+            done('اتحفظ في التنزيلات: ' + name, res || name);
+          } catch (e) {
+            fallbackCapacitor(blob, name, done);
+          }
+        };
+        reader.readAsDataURL(blob);
+        return;
+      }
+    } catch (_) {}
+
+    fallbackCapacitor(blob, name, done);
+  }
+
+  function fallbackCapacitor(blob, name, done) {
     try {
       var Cap = window.Capacitor;
       var FS = Cap && Cap.Plugins && Cap.Plugins.Filesystem;
@@ -340,94 +364,81 @@
         var reader = new FileReader();
         reader.onloadend = function () {
           var base64 = String(reader.result || '').split(',')[1] || '';
-          FS.writeFile({
-            path: name,
-            data: base64,
-            directory: 'CACHE',
-            recursive: true
-          }).then(function (res) {
-            var uri = (res && (res.uri || res.filePath)) || name;
-            readyWith(uri, true);
-          }).catch(function () {
-            // fallback blob url
-            readyWith(URL.createObjectURL(blob), false);
-          });
+          // جرّب External/Download ثم Documents ثم Cache
+          var tries = [
+            { path: 'Download/' + name, directory: 'EXTERNAL_STORAGE' },
+            { path: 'Download/' + name, directory: 'EXTERNAL' },
+            { path: name, directory: 'DOCUMENTS' },
+            { path: name, directory: 'CACHE' }
+          ];
+          function next(i) {
+            if (i >= tries.length) {
+              // آخر حل: رابط تنزيل في المتصفح/الويب فيو
+              try {
+                var url = URL.createObjectURL(blob);
+                var a = document.createElement('a');
+                a.href = url; a.download = name; a.style.display = 'none';
+                document.body.appendChild(a); a.click();
+                setTimeout(function () { try { URL.revokeObjectURL(url); a.remove(); } catch (_) {} }, 4000);
+                done('تم بدء التنزيل — لو الملف ماظهرش في التنزيلات اضغط «حفظ / فتح الملف» تاني', url);
+              } catch (_) {
+                done('التنزيل خلص — اضغط «حفظ / فتح الملف» لحفظه', '');
+              }
+              return;
+            }
+            var t = tries[i];
+            FS.writeFile({ path: t.path, data: base64, directory: t.directory, recursive: true })
+              .then(function (res) {
+                var uri = (res && (res.uri || res.filePath)) || t.path;
+                done('اتحفظ: ' + t.path + ' — افتحه من مدير الملفات وثبّته', uri);
+              })
+              .catch(function () { next(i + 1); });
+          }
+          next(0);
         };
         reader.readAsDataURL(blob);
         return;
       }
     } catch (_) {}
 
-    readyWith(URL.createObjectURL(blob), false);
+    try {
+      var url2 = URL.createObjectURL(blob);
+      var a2 = document.createElement('a');
+      a2.href = url2; a2.download = name; a2.style.display = 'none';
+      document.body.appendChild(a2); a2.click();
+      setTimeout(function () { try { URL.revokeObjectURL(url2); a2.remove(); } catch (_) {} }, 4000);
+      state.localPath = url2;
+      done('تم بدء تنزيل الملف — ثبّته من مجلد التنزيلات', url2);
+    } catch (e) {
+      done('حصل خطأ أثناء الحفظ: ' + ((e && e.message) || e), '');
+    }
   }
 
-  function installApk() {
-    if (state.phase !== 'ready' || !state.localPath) return;
-    var path = state.localPath;
-    var tried = false;
-    var errMsg = '';
-
-    function openExternal(u) {
+  function saveOrOpenApk() {
+    if (state._blob) {
+      saveBlobAndReady(state._blob);
+      return;
+    }
+    if (state.localPath) {
       try {
-        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App && window.Capacitor.Plugins.App.openUrl) {
-          return window.Capacitor.Plugins.App.openUrl({ url: u });
+        if (window.HawaAndroid && window.HawaAndroid.openDownloads) {
+          window.HawaAndroid.openDownloads();
+          return;
         }
       } catch (_) {}
-      try { window.open(u, '_system'); } catch (_) {}
-      try { location.href = u; } catch (_) {}
-    }
-
-    // جسر Java الأصلي (الأكثر موثوقية على أندرويد)
-    try {
-      if (window.HawaAndroid && typeof window.HawaAndroid.installApk === 'function') {
-        window.HawaAndroid.installApk(String(path));
-        tried = true;
-      } else if (window.HawaNative && typeof window.HawaNative.installApk === 'function') {
-        window.HawaNative.installApk(String(path));
-        tried = true;
-      }
-    } catch (e) {
-      errMsg = (e && e.message) || String(e);
-    }
-
-    // لو الجسر رجّع مسار نسبي من Capacitor Filesystem، حوّله لـ URI لو أمكن
-    if (!tried) {
       try {
         var Cap = window.Capacitor;
-        var FS = Cap && Cap.Plugins && Cap.Plugins.Filesystem;
-        if (FS && FS.getUri) {
-          FS.getUri({ path: path, directory: 'CACHE' }).then(function (res) {
-            var u = (res && (res.uri || res.filePath)) || path;
-            try {
-              if (window.HawaAndroid && window.HawaAndroid.installApk) window.HawaAndroid.installApk(u);
-              else if (window.HawaNative && window.HawaNative.installApk) window.HawaNative.installApk(u);
-              else openExternal(u);
-            } catch (_) { openExternal(u); }
-          }).catch(function () { openExternal(path); });
-          tried = true;
-        }
-      } catch (e2) {
-        errMsg = errMsg || ((e2 && e2.message) || String(e2));
-      }
-    }
-
-    if (!tried) openExternal(path);
-
-    try {
-      localStorage.setItem('hawa_last_install_attempt', state.version + '|' + Date.now());
-    } catch (_) {}
-
-    // لو مفيش رد من النظام خلال ثواني، نعرض تنبيه للمستخدم
-    setTimeout(function () {
-      if (document.hidden) return; // خرج للتثبيت بنجاح
-      try {
-        if (box) {
-          var sub = box.querySelector('.hmu-sub');
-          if (sub) sub.textContent = 'لو ماظهرش مثبت النظام: فعّل «تثبيت تطبيقات غير معروفة» لتطبيق هوا من إعدادات أندرويد ثم اضغط تحديث الآن مرة أخرى.' + (errMsg ? (' (' + errMsg + ')') : '');
+        if (Cap && Cap.Plugins && Cap.Plugins.App && Cap.Plugins.App.openUrl) {
+          Cap.Plugins.App.openUrl({ url: state.localPath });
+          return;
         }
       } catch (_) {}
-    }, 2500);
+      try { window.open(state.localPath, '_system'); } catch (_) {}
+    }
   }
+
+  // تثبيت تلقائي متعطل عمداً — المستخدم يثبّت من التنزيلات
+  function installApk() { saveOrOpenApk(); }
 
   // منع الحلقة: لو حاولنا تثبيت نفس الإصدار من دقايق وما اتغيرش، ما نعرضش ready تلقائي
   function guardLoop() {

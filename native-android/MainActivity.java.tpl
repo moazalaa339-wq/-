@@ -6,9 +6,15 @@ import android.os.Bundle;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.app.DownloadManager;
 import android.content.Intent;
 import android.net.Uri;
 import androidx.core.content.FileProvider;
+import android.os.Environment;
+import android.util.Base64;
+import java.io.FileOutputStream;
+import android.content.ContentValues;
+import android.provider.MediaStore;
 import java.io.File;
 import android.webkit.WebView;
 
@@ -155,6 +161,78 @@ public class MainActivity extends BridgeActivity {
                                 startActivity(intent);
                             } catch (Exception e) {
                                 android.util.Log.e("Hawa", "installApk failed: " + e.getMessage());
+                            }
+                        }
+                    });
+                }
+
+                /* حفظ APK في مجلد التنزيلات — المستخدم يثبّت يدوي */
+                @JavascriptInterface
+                public String saveApkToDownloads(final String fileName, final String base64Data) {
+                    if (fileName == null || base64Data == null || base64Data.length() == 0) return "";
+                    try {
+                        byte[] data = Base64.decode(base64Data, Base64.DEFAULT);
+                        String safeName = fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
+                        if (!safeName.toLowerCase().endsWith(".apk")) safeName = safeName + ".apk";
+
+                        if (Build.VERSION.SDK_INT >= 29) {
+                            ContentValues values = new ContentValues();
+                            values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                            values.put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive");
+                            values.put(MediaStore.Downloads.IS_PENDING, 1);
+                            Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                            if (uri == null) throw new RuntimeException("MediaStore insert failed");
+                            java.io.OutputStream os = getContentResolver().openOutputStream(uri);
+                            if (os == null) throw new RuntimeException("openOutputStream failed");
+                            os.write(data);
+                            os.close();
+                            values.clear();
+                            values.put(MediaStore.Downloads.IS_PENDING, 0);
+                            getContentResolver().update(uri, values, null, null);
+                            return uri.toString();
+                        } else {
+                            File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                            if (!dir.exists()) dir.mkdirs();
+                            File out = new File(dir, safeName);
+                            FileOutputStream fos = new FileOutputStream(out);
+                            fos.write(data);
+                            fos.close();
+                            try {
+                                android.media.MediaScannerConnection.scanFile(
+                                    MainActivity.this,
+                                    new String[]{ out.getAbsolutePath() },
+                                    new String[]{ "application/vnd.android.package-archive" },
+                                    null
+                                );
+                            } catch (Exception ignore) {}
+                            return out.getAbsolutePath();
+                        }
+                    } catch (Exception e) {
+                        android.util.Log.e("Hawa", "saveApkToDownloads: " + e.getMessage());
+                        return "";
+                    }
+                }
+
+                @JavascriptInterface
+                public void openDownloads() {
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            try {
+                                Intent i = new Intent(Intent.ACTION_VIEW);
+                                i.setDataAndType(
+                                    Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload"),
+                                    "resource/folder"
+                                );
+                                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                startActivity(i);
+                            } catch (Exception e1) {
+                                try {
+                                    Intent i2 = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
+                                    i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                    startActivity(i2);
+                                } catch (Exception e2) {
+                                    android.util.Log.e("Hawa", "openDownloads failed");
+                                }
                             }
                         }
                     });

@@ -10,7 +10,7 @@
     if (typeof RTCPeerConnection === 'undefined' || window.__hawaFastShim) return;
     window.__hawaFastShim = true;
     const proto = RTCPeerConnection.prototype;
-    const FAST = /^\{"t":"(state|ping|pong)"/;
+    const FAST = /^\{"t":"(state|ping|pong|input|orient|btn)"/;
     function wrapMain(pc, dc) {
       if (!dc || dc.__hawaWrapped) return;
       dc.__hawaWrapped = true;
@@ -325,16 +325,36 @@ const HawaNet = (() => {
   }
 
   async function lanFetch(path, opts) {
-    const r = await fetch(lanBase() + path, opts);
-    let j = null;
-    try { j = await r.json(); } catch (_) {}
-    if (!r.ok) throw new Error((j && j.error) || ('HTTP ' + r.status));
-    return j;
+    opts = opts || {};
+    const url = lanBase() + path;
+    async function once() {
+      const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      const tmr = setTimeout(function () { try { if (ctl) ctl.abort(); } catch (_) {} }, opts.timeoutMs || 4000);
+      try {
+        const r = await fetch(url, Object.assign({}, opts, { signal: ctl ? ctl.signal : undefined, cache: 'no-store' }));
+        let j = null;
+        try { j = await r.json(); } catch (_) {}
+        if (!r.ok) throw new Error((j && j.error) || ('HTTP ' + r.status));
+        return j;
+      } finally { clearTimeout(tmr); }
+    }
+    try { return await once(); }
+    catch (e1) {
+      // إعادة محاولة واحدة للشبكة المحلية (غالباً بتنجح)
+      try { return await once(); }
+      catch (e2) { throw e2; }
+    }
   }
 
   function makePC() {
-    const pc = new RTCPeerConnection({ iceServers: [] });
-    // مسار صوتي جاهز من البداية عشان المايك يشتغل في LAN بدون إعادة تفاوض
+    /* LAN على نفس الواي فاي: host candidates كافية وأسرع بكتير من STUN */
+    const pc = new RTCPeerConnection({
+      iceServers: [],
+      iceCandidatePoolSize: 4,
+      bundlePolicy: 'max-bundle',
+      rtcpMuxPolicy: 'require',
+      iceTransportPolicy: 'all'
+    });
     try { pc.addTransceiver('audio', { direction: 'sendrecv' }); } catch (_) {}
     try {
       pc.addEventListener('track', (ev) => {
@@ -344,6 +364,20 @@ const HawaNet = (() => {
             if (typeof window !== 'undefined' && window.__HAWA_ON_REMOTE_AUDIO) {
               window.__HAWA_ON_REMOTE_AUDIO('lan-remote', stream);
             }
+          }
+        } catch (_) {}
+      });
+    } catch (_) {}
+    // فضّل host ICE وكمّل التجميع بسرعة لما نلاقي candidate محلي
+    try {
+      const _orig = pc.addIceCandidate.bind(pc);
+      // لا تغيير على addIceCandidate — بس علّم التجمّع
+      let gotHost = false;
+      pc.addEventListener('icecandidate', (e) => {
+        try {
+          if (e.candidate && / typ host /.test(e.candidate.candidate || '')) gotHost = true;
+          if (gotHost && pc.iceGatheringState !== 'complete') {
+            /* بعد أول host نقدر نكمّل — المتصفح بيكمل لوحده */
           }
         } catch (_) {}
       });
@@ -446,7 +480,7 @@ const HawaNet = (() => {
           }
         }
       } catch (e) {  }
-      if (!stopped) setTimeout(poll, 120);
+      if (!stopped) setTimeout(poll, channels.size ? 160 : 70);
     }
     poll();
 
@@ -470,8 +504,17 @@ const HawaNet = (() => {
         }
       },
       broadcast(m) {
+        const s = (typeof m === 'string') ? m : JSON.stringify(m);
+        const isFast = typeof s === 'string' && /^\{"t":"(state|ping|pong|input)"/.test(s);
         for (const e of channels.values()) {
-          try { if (e.dc && e.dc.readyState === 'open') e.dc.send(JSON.stringify(m)); } catch (_) {}
+          try {
+            if (!e.dc || e.dc.readyState !== 'open') continue;
+            const pc = e.pc;
+            const f = pc && pc.__hawaFast;
+            if (isFast && f && f.readyState === 'open' && f.bufferedAmount < 65536) { f.send(s); continue; }
+            if (isFast && e.dc.bufferedAmount > 262144) continue; // أسقط state لو القناة متخمة
+            e.dc.send(s);
+          } catch (_) {}
         }
       },
       sendTo(id, m) {
@@ -606,7 +649,17 @@ const HawaNet = (() => {
       forEachChannel(cb) {
         try { cb({ dc: dc, pc: pc, remoteApi: null, slot: joined.slot, remoteId: 'host' }, 1); } catch (_) {}
       },
-      broadcast(m) { try { if (dc && dc.readyState === 'open') dc.send(JSON.stringify(m)); } catch (_) {} },
+      broadcast(m) {
+        try {
+          if (!dc || dc.readyState !== 'open') return;
+          const s = (typeof m === 'string') ? m : JSON.stringify(m);
+          const isFast = /^\{"t":"(state|ping|pong|input)"/.test(s);
+          const f = pc && pc.__hawaFast;
+          if (isFast && f && f.readyState === 'open' && f.bufferedAmount < 65536) { f.send(s); return; }
+          if (isFast && dc.bufferedAmount > 262144) return;
+          dc.send(s);
+        } catch (_) {}
+      },
       sendTo() { try { if (dc && dc.readyState === 'open') dc.send(JSON.stringify(arguments[1])); } catch (_) {} },
       sendToHost(m) { try { if (dc && dc.readyState === 'open') dc.send(JSON.stringify(m)); } catch (_) {} },
       send(m) { try { if (dc && dc.readyState === 'open') dc.send(JSON.stringify(m)); } catch (_) {} },

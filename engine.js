@@ -18667,7 +18667,14 @@ const VoiceChat = {
     this.src = null; this.filters = null; this.analyser = null; this.data = null;
     try { if (this.ac && this.ac.state !== 'closed') { const __cp = this.ac.close(); if (__cp && __cp.catch) __cp.catch(() => {}); } } catch (_) {}
     this.ac = null;
-    this._stopSharing();
+    // مهم: متوقفش مشاركة الصوت بالكامل — حوّل لمسار صامت شبه معدوم عشان اتصال اللان/البيانات يفضل مستقر
+    try {
+      this._silentTr = null; // أعد بناء التراك الصامت
+      this._replaceAudioOut();
+      this._shareStream();
+    } catch (_) {
+      try { this._stopSharing(); } catch (__) {}
+    }
     this._syncBtn();
     return false;
   },

@@ -147,7 +147,7 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
 
 <div id="app">
   <header>
-    <button class="btn ghost" id="btnHomeBack" type="button" onclick="location.href='mode-select.html'" title="رجوع للصفحة الرئيسية" style="flex:0 0 auto;width:auto;padding:8px 12px;font-size:13px;white-space:nowrap">رجوع</button>
+    <button class="btn ghost" id="btnHomeBack" type="button" title="رجوع للصفحة الرئيسية" style="flex:0 0 auto;width:auto;padding:8px 12px;font-size:13px;white-space:nowrap">رجوع</button>
     <div class="mark"><b>H</b></div>
     <div class="ttl">
       <h1>HAWA VBC</h1>
@@ -380,6 +380,26 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden && S.connected) wakeSync(); });
 
+
+  // زر الرجوع في الواجهة (موثوق على Capacitor)
+  (function wireBackBtn() {
+    function goHome() {
+      try {
+        if (window.__hawaOnBack && window.__hawaOnBack() === true) return;
+      } catch (_) {}
+      var targets = ['mode-select.html', './mode-select.html', '/mode-select.html', 'index.html'];
+      var i = 0;
+      function tryNext() {
+        if (i >= targets.length) { try { history.back(); } catch (_) {} return; }
+        var u = targets[i++];
+        try { location.assign(u); } catch (_) { tryNext(); }
+      }
+      tryNext();
+    }
+    var b = document.getElementById('btnHomeBack');
+    if (b) b.addEventListener('click', function (e) { e.preventDefault(); goHome(); });
+  })();
+
   /* زر الرجوع في أندرويد: لو متصل → قطع الاتصال، وإلا → الصفحة الرئيسية */
   window.__hawaOnBack = function () {
     try {
@@ -441,11 +461,10 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
   function baseUrl() {
     var v = (el.addr.value || '').trim();
     if (!v) return location.origin;
-    if (!/^https?:\/\//i.test(v)) v = 'http://' + v;
-    return v.replace(/\/+$/, '');
+    return normBase(v) || location.origin;
   }
   /* كل طلب ليه مهلة (2.5 ثانية): طلب معلّق ما يوقفش طابور الأزرار ولا قراءة الجيروسكوب */
-  var API_TIMEOUT_MS = 2500;
+  var API_TIMEOUT_MS = 1800;
   function api(path, body) {
     var opts = { method: body ? 'POST' : 'GET', cache: 'no-store', headers: {} };
     if (body) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
@@ -528,8 +547,8 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
      2) بيزور كل جهاز جديد ويجمع مشاريعه، وبيكمل بنفس الطريقة لحد ما مفيش أجهزة جديدة
      3) لو مفيش ولا جهاز، بيمسح رينجات الشبكات الشائعة (بدون ما المستخدم يكتب أي عنوان)
      4) وبيحدّث القائمة كل ٤ ثواني لحد ما يبدأ الاتصال */
-  var DISC_PORTS = [8765, 8766];
-  var DISC_CONC = 128, DISC_TIMEOUT = 600, DISC_REFRESH_MS = 4000;
+  var DISC_PORTS = [8765, 8766, 8767, 8768, 8769, 8770];
+  var DISC_CONC = 96, DISC_TIMEOUT = 2200, DISC_REFRESH_MS = 3500;
   var COMMON_PREFIXES = ['192.168.1', '192.168.0', '192.168.43', '192.168.137', '10.0.0', '172.20.10'];
   var disc = { running: false, quickRunning: false, found: {}, timer: null };
 
@@ -546,7 +565,22 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
     v = (v || '').trim();
     if (!v) return '';
     if (!/^https?:\/\//i.test(v)) v = 'http://' + v;
-    return v.replace(/\/+$/, '');
+    v = v.replace(/\/+$/, '');
+    // لو IP أو host من غير منفذ → 8765 (منفذ سيرفر هوا الافتراضي)
+    try {
+      var u = new URL(v);
+      if (!u.port && /^\d{1,3}(?:\.\d{1,3}){3}$/.test(u.hostname)) {
+        u.port = '8765';
+        v = u.origin;
+      } else if (!u.port && u.hostname && u.hostname.indexOf('.') >= 0 && u.protocol === 'http:') {
+        // hostname من غير منفذ على http غالباً مقصود 8765 مش 80
+        if (!/:\d+$/.test(v.replace(/^https?:\/\//i, '').split('/')[0])) {
+          u.port = '8765';
+          v = u.origin;
+        }
+      }
+    } catch (_) {}
+    return v;
   }
 
   function hostPrefix(base) {
@@ -581,6 +615,11 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
         list.sessions.forEach(function (s) {
           disc.found[addr + '|' + s.code] = { code: s.code, name: s.name, phone: s.phone, addr: addr };
         });
+        try {
+          var gb = JSON.parse(localStorage.getItem('hawa_vbc_good_bases') || '[]');
+          if (gb.indexOf(base) < 0) gb.unshift(base);
+          localStorage.setItem('hawa_vbc_good_bases', JSON.stringify(gb.slice(0, 8)));
+        } catch (_) {}
         renderFound();
       }
       var more = [];
@@ -602,18 +641,88 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
     var out = [];
     var saved = normBase(el.addr.value);
     if (saved) out.push(saved);
+    try {
+      var gb = JSON.parse(localStorage.getItem('hawa_vbc_good_bases') || '[]');
+      (gb || []).forEach(function (b) { var n = normBase(b); if (n) out.push(n); });
+    } catch (_) {}
     var h = location.hostname || '';
-    if (/^https?:$/.test(location.protocol) && h && h !== 'localhost' && h !== '127.0.0.1') {
-      var o = location.origin; if (out.indexOf(o) < 0) out.push(o);
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) {
+      DISC_PORTS.forEach(function (pt) { out.push('http://' + h + ':' + pt); });
     }
-    return out;
+    try {
+      var last = JSON.parse(localStorage.getItem(LAST_KEY) || 'null');
+      if (last && last.base) out.push(normBase(last.base));
+    } catch (_) {}
+    // من HawaLan plugin: IPs الجهاز + peers المكتشفة بالـ UDP beacon
+    try {
+      var lan = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.HawaLan;
+      if (lan && S._lanInfo && S._lanInfo.ips) {
+        (S._lanInfo.ips || []).forEach(function (ip) {
+          var pref = String(ip).split('.').slice(0, 3).join('.');
+          if (pref) { /* subnet will be scanned via scanPrefixes too */ }
+          DISC_PORTS.forEach(function (pt) { out.push('http://' + ip + ':' + pt); });
+        });
+      }
+      if (S._lanPeers && S._lanPeers.length) {
+        S._lanPeers.forEach(function (p) {
+          if (p && p.base) out.push(normBase(p.base));
+          else if (p && p.ip) DISC_PORTS.forEach(function (pt) { out.push('http://' + p.ip + ':' + (p.port || pt)); });
+        });
+      }
+    } catch (_) {}
+    // unique
+    var seen = {};
+    return out.filter(function (b) {
+      b = normBase(b);
+      if (!b || seen[b]) return false;
+      seen[b] = true;
+      return true;
+    });
   }
+
+  function ensureLanPlugin() {
+    if (S._lanReady) return Promise.resolve(S._lanInfo || {});
+    var lan = null;
+    try { lan = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.HawaLan; } catch (_) {}
+    if (!lan || typeof lan.start !== 'function') {
+      S._lanReady = true;
+      return Promise.resolve({});
+    }
+    return lan.start({ port: 8765 }).then(function (info) {
+      S._lanInfo = info || {};
+      S._lanReady = true;
+      // اسحب peers دورياً من السيرفر المحلي
+      function pullPeers() {
+        try {
+          var base = (info && info.urls && info.urls[0]) || (info && info.port ? ('http://127.0.0.1:' + info.port) : '');
+          if (!base) return;
+          getJson(base + '/api/lan/peers', 1500).then(function (j) {
+            if (j && j.peers) S._lanPeers = j.peers;
+          });
+        } catch (_) {}
+      }
+      pullPeers();
+      if (!S._lanPeerTimer) S._lanPeerTimer = setInterval(pullPeers, 3000);
+      return S._lanInfo;
+    }).catch(function () {
+      S._lanReady = true;
+      return {};
+    });
+  }
+
 
   function scanPrefixes() {
     var seenP = {}, out = [];
     var add = function (p) { if (p && !seenP[p]) { seenP[p] = 1; out.push(p); } };
     add(hostPrefix(normBase(el.addr.value)));
     add(hostPrefix(location.origin));
+    try {
+      if (S._lanInfo && S._lanInfo.ips) {
+        (S._lanInfo.ips || []).forEach(function (ip) {
+          add(String(ip).split('.').slice(0, 3).join('.'));
+        });
+      }
+    } catch (_) {}
     COMMON_PREFIXES.forEach(add);
     return out;
   }
@@ -644,6 +753,10 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
 
   // quick=true: بس الأجهزة المعروفة وأجهزة الشبكة اللي حواليها (للتحديث الدوري)
   function discover(quick) {
+    if (S.connected) return Promise.resolve();
+    return ensureLanPlugin().then(function () { return discoverInner(quick); });
+  }
+  function discoverInner(quick) {
     if (S.connected) return Promise.resolve();
     // التحديث السريع (كل 4 ثواني) ليه قفل منفصل: مايستناش فحص الشبكة الكامل يخلص
     if (quick ? disc.quickRunning : disc.running) return Promise.resolve();
@@ -692,6 +805,21 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
       connect();
       return true;
     });
+  }
+
+  
+  // نبض خفيف للمضيف عشان الرووم متختفيش + اكتشاف أسرع بعد انقطاع
+  function startVbcKeepalive() {
+    if (S._vbcKeepalive) return;
+    S._vbcKeepalive = setInterval(function () {
+      if (!S.connected || !S.code) return;
+      try {
+        api('/api/vr/phone?code=' + encodeURIComponent(S.code) + '&phoneId=' + encodeURIComponent(S.phoneId || '')).catch(function () {});
+      } catch (_) {}
+    }, 2500);
+  }
+  function stopVbcKeepalive() {
+    if (S._vbcKeepalive) { try { clearInterval(S._vbcKeepalive); } catch (_) {} S._vbcKeepalive = null; }
   }
 
   function startLiveDiscovery() {
@@ -1084,7 +1212,7 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
     setMsg('جاري طلب إذن الحساسات…');
 
     api('/api/vr/join', { code: S.code, phoneId: S.phoneId }).then(function (j) {
-      S.connected = true;
+      S.connected = true; try { startVbcKeepalive(); } catch (_) {}
       applyRemote(j);
       S.qRef = S.q ? S.q.slice() : null;
       S.layoutSeq = -1;
@@ -1109,7 +1237,7 @@ input.addr{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px so
     });
   }
 
-  function disconnect(reason) {
+  function disconnect(reason) { try { stopVbcKeepalive(); } catch (_) {} 
     var wasConnected = S.connected;
     if (wasConnected) {
       api('/api/vr/leave', { code: S.code, phoneId: S.phoneId }).catch(function () {});
