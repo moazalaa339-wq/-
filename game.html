@@ -479,7 +479,7 @@ body.lobby-open #btnLobbyBackGames:hover{border-color:#7ff0dc}
       <label>الشبكة</label>
       <div class="row net-row" id="netTypeRow">
         <button type="button" id="ntLan" class="on">LAN</button>
-        <button type="button" id="ntWifi">أونلاين</button>
+        <button type="button" id="ntWifi" disabled title="قريباً" style="opacity:.5;cursor:not-allowed;filter:grayscale(.4)">أونلاين · قريباً</button>
       </div>
       <div class="msg" id="netTypeHint"></div>
       <div id="netStatus" class="net-status">
@@ -1220,10 +1220,18 @@ netType = 'lan';
 let netSub = 'lan';
 function setNetType(t) {
   const peer = null, lan = $('#ntLan'), codes = null, wifi = $('#ntWifi');
-  if (t === 'wifi') netSub = 'wifi'; else { netSub = 'lan'; }
+  // الأونلاين (جنب LAN) قريباً — إجبار LAN فقط
+  if (t === 'wifi' || t === 'peerjs' || t === 'online') {
+    try {
+      const hint = $('#netTypeHint');
+      if (hint) hint.textContent = 'الأونلاين قريباً — حالياً متاح LAN فقط';
+    } catch (_) {}
+    t = 'lan';
+  }
+  netSub = 'lan';
   netType = 'lan';
-  if (wifi) wifi.classList.toggle('on', netSub === 'wifi');
-  if (lan) lan.classList.toggle('on', netSub === 'lan');
+  if (wifi) { wifi.classList.remove('on'); wifi.disabled = true; }
+  if (lan) lan.classList.add('on');
   t = 'lan';
   if (peer) peer.classList.toggle('on', t === 'peerjs');
   if (codes) codes.classList.toggle('on', t === 'codes');
@@ -1524,7 +1532,7 @@ function lanStopRoomPolling() { if (lanPollTimer) { clearInterval(lanPollTimer);
 })();
 
 $('#ntLan').onclick = () => setNetType('lan');
-$('#ntWifi').onclick = () => setNetType('wifi');
+$('#ntWifi').onclick = () => { try { const h=$('#netTypeHint'); if(h) h.textContent='الأونلاين قريباً — حالياً متاح LAN فقط'; } catch(_){} setNetType('lan'); };
 setNetType('lan');
 const _setNT = setNetType;
 setNetType = function (t) {
