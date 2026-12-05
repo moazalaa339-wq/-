@@ -153,17 +153,18 @@ jobs:
       - name: Generate version.js
         run: node gen-version.js
 
-      - name: Restore signing keystore (عشان التحديث يتنصّب فوق القديم)
+      - name: Signing keystore (توقيع ثابت عشان التحديث يتنصّب فوق القديم)
         env:
           DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
         run: |
+          # الملف الثابت android-build/hawa-signing.keystore موجود في المستودع وبيتستخدم دايمًا.
+          # لو انت ضايف secret باسم ANDROID_DEBUG_KEYSTORE_B64 (alias=androiddebugkey / password=android) بيحل مكانه.
           if [ -n "$DEBUG_KEYSTORE_B64" ]; then
-            mkdir -p "$HOME/.android"
-            echo "$DEBUG_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
-            echo "تم استخدام المفتاح المحفوظ"
-          else
-            echo "تحذير: مفيش secret ANDROID_DEBUG_KEYSTORE_B64 — التحديث ممكن ميتنصّبش فوق القديم"
+            echo "$DEBUG_KEYSTORE_B64" | base64 -d > android-build/hawa-signing.keystore
+            echo "استخدمت المفتاح من الـ secret"
           fi
+          test -f android-build/hawa-signing.keystore || { echo "android-build/hawa-signing.keystore مش موجود في المستودع"; exit 1; }
+          keytool -list -v -keystore android-build/hawa-signing.keystore -storepass android | grep -E "Alias|SHA256"
 
       - name: Install npm packages
         run: npm install --no-fund --no-audit
@@ -182,6 +183,11 @@ jobs:
 
       - name: Build APK
         run: node android-build/android-build.js
+
+      - name: Print APK signature fingerprint
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs dist-android/HawaEngine-debug.apk | grep -i "SHA-256"
 
       - name: Upload APK to the release
         env:

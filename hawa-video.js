@@ -3961,6 +3961,26 @@
       st.drag = { type: 'marq', x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, mode: st.tool === 'boxdel' ? 'del' : 'sel', shift: e.shiftKey, moved: false };
       capturePtr(cv, e); return;
     }
+    /* v2.89.49: على اللمس الضغط على كائن ما بيحددوش فوراً — السحب بيلف الكاميرا بس،
+       والتحديد بيحصل بس لو الصباع اتشال بسرعة من غير ما يتحرك (نقرة حقيقية) */
+    if (e.pointerType === 'touch') {
+      st.flight = null; if (st.fly) setFly(false);
+      st.drag = { type: 'orb', mode: 'rot', x: e.clientX, y: e.clientY, o: Object.assign({}, st.orb) };
+      capturePtr(cv, e);
+      const sx = e.clientX, sy = e.clientY, t0 = Date.now(), pid = e.pointerId;
+      let dead = false;
+      const stop = () => { window.removeEventListener('pointerup', done); window.removeEventListener('pointercancel', abort); window.removeEventListener('pointerdown', other, true); };
+      const other = ev => { if (ev.pointerId !== pid) dead = true; };   /* صباع تاني = pinch مش نقرة */
+      const abort = ev => { if (ev.pointerId === pid) stop(); };
+      const done = ev => {
+        if (ev.pointerId !== pid) return;
+        stop();
+        if (dead || Date.now() < _rotGuardUntil) return;
+        if (Date.now() - t0 < 400 && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 10) { if (!st.sel.includes(oid)) select([oid]); }
+      };
+      window.addEventListener('pointerup', done); window.addEventListener('pointercancel', abort); window.addEventListener('pointerdown', other, true);
+      return;
+    }
     if (e.shiftKey || e.ctrlKey || e.metaKey) {
       const set = st.sel.slice();
       const i = set.indexOf(oid);

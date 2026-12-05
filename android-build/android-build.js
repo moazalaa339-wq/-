@@ -434,6 +434,28 @@ try {
   }
 } catch (e) { console.warn('[mobile] version warn', e && e.message || e); }
 
+/* ===== توقيع ثابت للـ APK (بيحل "تعارض مع التطبيق الموجود" عند التحديث) =====
+   الأندرويد بيرفض أي تحديث لو التوقيع مختلف عن النسخة المثبّتة. قبل كده كل بناء على GitHub كان بيطلّع debug.keystore جديد
+   فكل نسخة بتوقيع مختلف. دلوقتي كل البناءات (على جهازك وعلى GitHub) بتتوقّع بنفس الملف android-build/hawa-signing.keystore. */
+try {
+  const gAppS = path.join(androidDir, 'app', 'build.gradle');
+  const ks = path.resolve(process.env.HAWA_KEYSTORE || path.join(ROOT, 'android-build', 'hawa-signing.keystore'));
+  if (!fs.existsSync(ks)) fail('ملف التوقيع مش موجود: ' + ks + '\nلازم يتحط في المستودع (android-build/hawa-signing.keystore) عشان التحديثات تتثبّت فوق بعض.');
+  if (fs.existsSync(gAppS)) {
+    let g = fs.readFileSync(gAppS, 'utf8');
+    g = g.replace(/\n?[ \t]*\/\/ HAWA_SIGNING_BEGIN[\s\S]*?\/\/ HAWA_SIGNING_END[ \t]*\n?/g, '\n');
+    const blk = '\n    // HAWA_SIGNING_BEGIN\n    signingConfigs {\n        debug {\n            storeFile file("' + ks.replace(/\\/g, '/') + '")\n' +
+      '            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }\n    // HAWA_SIGNING_END\n';
+    if (!/\bandroid\s*\{/.test(g)) fail('مش لاقي كتلة android { في app/build.gradle');
+    g = g.replace(/\bandroid\s*\{/, (m) => m + blk);
+    fs.writeFileSync(gAppS, g);
+    console.log('[mobile] توقيع ثابت: ' + ks);
+    const kt = out('keytool', ['-list', '-v', '-keystore', ks, '-storepass', 'android']);
+    const fp = /SHA256:\s*([0-9A-F:]+)/i.exec(kt);
+    if (fp) console.log('[mobile] بصمة التوقيع SHA256: ' + fp[1]);
+  }
+} catch (e) { fail('توقيع: ' + (e && e.message || e)); }
+
 /* اعتماد DocumentFile لاختيار المجلد */
 try {
   const gApp = path.join(androidDir, 'app', 'build.gradle');
