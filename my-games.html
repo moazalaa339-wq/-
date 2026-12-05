@@ -1257,8 +1257,28 @@ input[type=file]{display:none}
         var ok = await hawaConfirmDelete(name);
         if (!ok) return;
         if (!api || !api.libraryDelete) {
-          try { MobLib.delGame(id); setMsg('تم الحذف', true); await refreshList({forceMsg:true}); }
-          catch(e){ setMsg('فشل الحذف', false); }
+          try {
+            /* v2.89.52: احذف فولدر اللعبة الفعلي من مكان التخزين (SAF) — قبل كده كان بيتمسح من الـ localStorage بس
+               واللعبة كانت بترجع من المجلد عند التحديث */
+            var gDel = games.find(function(x){ return x && x.id === id; }) || {};
+            var stDel = MobLib.activeEntry && MobLib.activeEntry();
+            if (stDel && stDel.uri && window.HawaDeviceFS && HawaDeviceFS.deletePath) {
+              var netD = String(gDel.playNet || '').toLowerCase() === 'online' ? 'online' : 'offline';
+              var folderD = gDel.folderName || (gDel.relPath ? String(gDel.relPath).split('/').pop() : '') || HawaDeviceFS.safeName(gDel.name || id);
+              var relD = String(gDel.relPath || (netD + '/' + folderD)).replace(/\\/g,'/');
+              var okD = await deleteSafTree(stDel.uri, relD);
+              if (!okD) {
+                var stillThere = false;
+                try { var ex = await HawaDeviceFS.exists(stDel.uri, relD); stillThere = !!(ex && ex.exists); } catch(_){}
+                if (stillThere) { setMsg('فشل حذف فولدر اللعبة من التخزين', false); return; }
+              }
+            }
+            MobLib.delGame(id);
+            games = games.filter(function(x){ return !(x && x.id === id); });
+            setMsg('تم الحذف', true);
+            await refreshList({forceMsg:true});
+          }
+          catch(e){ setMsg('فشل الحذف: ' + ((e && e.message) || e), false); }
           return;
         }
         var r = await api.libraryDelete(id);
@@ -1266,6 +1286,22 @@ input[type=file]{display:none}
         else setMsg((r && r.error) || 'فشل الحذف', false);
       };
     });
+  }
+
+  /* حذف فولدر (أو ملف) من مكان التخزين بشكل تكراري: الملفات الأول ثم المجلد */
+  async function deleteSafTree(uri, rel){
+    var fs = window.HawaDeviceFS;
+    try {
+      var ls = await fs.listDir(uri, rel);
+      var items = (ls && ls.items) || [];
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i]; if (!it) continue;
+        if (it.kind === 'directory') await deleteSafTree(uri, rel + '/' + it.name);
+        else { try { await fs.deletePath(uri, rel + '/' + it.name); } catch(_){} }
+      }
+    } catch(_){}
+    var r = await fs.deletePath(uri, rel);
+    return !!(r && r.ok);
   }
 
   function hawaConfirmDelete(gameName){
