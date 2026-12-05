@@ -202,6 +202,7 @@
               relPath: net + '/' + gname,
               updatedAt: (meta && meta.updatedAt) || 0,
               folderName: gname,
+              storeFileId: (meta && meta.storeFileId) || '',
               fromSaf: true
             };
           }).catch(function () {
@@ -510,6 +511,16 @@
     var plugin = getHawaDir();
     // v2.89.55: لو «إلغاء» رجع فورًا (<700ms) يبقى النافذة ما اتفتحتش فعلًا — نكمل بالبدائل بدل ما نعتبره إلغاء من المستخدم
     var t0 = Date.now(), fastCancel = false, isAnd = isAndroidApp();
+
+    // v2.89.56: حفظ مباشر في «التنزيلات» عبر جسر Java (من غير نافذة اختيار ومن غير Capacitor) — للملفات الصغيرة زي التلقائي
+    try {
+      var HN = global.HawaNative || global.HawaAndroid;
+      if (isAnd && HN && typeof HN.saveFileToDownloads === 'function' && blob.size > 0 && blob.size <= 6 * 1024 * 1024) {
+        var dB64 = await blobToBase64(blob);
+        var dRes = HN.saveFileToDownloads(fileName, mime, dB64);
+        if (dRes) return { ok: true, method: 'downloads', uri: String(dRes), fileName: fileName, size: blob.size };
+      }
+    } catch (eD) { console.warn('saveFileToDownloads', eD); }
 
     // 0) v2.89.46: حفظ على دفعات + تأكيد الحجم الفعلي (بدل إرسال الملف كله مرة واحدة)
     if (plugin && typeof plugin.docBegin === 'function' && typeof plugin.docWrite === 'function' && typeof plugin.docEnd === 'function') {

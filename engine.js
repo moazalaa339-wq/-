@@ -17554,6 +17554,7 @@ function dl(n, t, m) {
     HawaDeviceFS.exportBlob(blob, name, m || 'text/plain').then(r => {
       try {
         if (r && r.cancelled) tip('تم إلغاء الحفظ');
+        else if (r && r.ok && r.method === 'downloads') tip('✔ اتحفظ في مجلد التنزيلات: ' + name);
         else if (r && r.ok && r.method === 'createDocument') tip('✔ اتحفظ على الجهاز: ' + name);
         else if (r && r.ok && r.method === 'exportsFolder') tip('✔ اتحفظ في Exports/' + name);
         else if (r && r.ok) tip('✔ ' + name);
@@ -18062,15 +18063,26 @@ function coordBlock() {
         const kind = sec === 'sobj' ? 'PROBJ' : 'PROG';
         const sync = S.playNet === 'online' ? '_SYNC' : '';
         const curPhone = (typeof isMobileDevice === 'function') ? !!isMobileDevice() : false;
-        const pcTxt = await loadAutoCtx('AUTO_PC_' + kind + sync + '.txt');
-        const phTxt = await loadAutoCtx('AUTO_PHONE_' + kind + sync + '.txt');
+        // v2.89.56: ملف الموبايل = نفس ملف الكمبيوتر + «طبقة موبايل» بتتضاف تلقائي من المحرك (autoText).
+        // فمفيش محتاج AUTO_PHONE_*: نجرّب أسماء الكمبيوتر أولًا وبعدين أي بديل موجود.
+        const guideNames = [
+          'AUTO_PC_' + kind + sync + '.txt',
+          'AUTO_' + kind + sync + '.txt',
+          'AUTO_PHONE_' + kind + sync + '.txt',
+          'AUTO_PC_' + kind + '.txt',
+          'AUTO_' + kind + '.txt',
+          'AUTO_PHONE_' + kind + '.txt',
+          'auto_scripted_object.txt'
+        ];
+        let guide = '';
+        for (const gn of guideNames) { guide = await loadAutoCtx(gn); if (guide) break; }
         const official = await loadAutoCtx('official_character-hawa_player_original_sobj.js');
-        const other = curPhone ? ['PC', pcTxt] : ['PHONE', phTxt];
-        const cur = curPhone ? ['PHONE', phTxt] : ['PC', pcTxt];
-        ctx = '=== دليل ' + other[0] + ' ===\n' + (other[1] || '(الملف مش متاح)') + '\n\n'
-            + '=== دليل ' + cur[0] + ' (الجهاز الحالي) ===\n' + (cur[1] || '(الملف مش متاح)') + '\n\n';
+        if (guide) {
+          ctx = '=== دليل ' + (kind === 'PROBJ' ? 'الكائن البرمجي' : 'البرمجة') + ' ===\n' + guide
+              + (curPhone ? '\n\n(الجهاز موبايل: نفس الدليل أعلاه بالظبط لكن طبّق «طبقة موبايل» الموجودة أسفل الملف: كل تحكم = زر لمس على الشاشة.)' : '')
+              + '\n\n';
+        }
         if (official) ctx += '=== الشخصية الرسمية (مرجع كامل: انسخ منها ولا تكتب هيكل من الصفر) ===\n' + official + '\n\n';
-        if (!pcTxt && !phTxt) ctx = await loadAutoCtx('auto_scripted_object.txt');
         file2 = 'AUTO_' + kind + sync + '.txt';
       } else if (file) {
         ctx = await loadAutoCtx(file);

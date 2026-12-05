@@ -166,6 +166,61 @@ public class MainActivity extends BridgeActivity {
                     });
                 }
 
+                /* v2.89.56: حفظ أي ملف صغير (ملفات التلقائي txt/json/js وغيرها) مباشرة في «التنزيلات»
+                   من غير نافذة اختيار ومن غير Capacitor. بيرجع uri/مسار الملف أو "" لو فشل. */
+                @JavascriptInterface
+                public String saveFileToDownloads(final String fileName, final String mime, final String base64Data) {
+                    if (fileName == null || base64Data == null || base64Data.length() == 0) return "";
+                    try {
+                        byte[] data = Base64.decode(base64Data, Base64.DEFAULT);
+                        final String safe = fileName.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+                        String mt = (mime == null || mime.length() == 0) ? "application/octet-stream" : mime;
+                        int sc = mt.indexOf(';');
+                        if (sc > 0) mt = mt.substring(0, sc).trim();
+                        String res;
+                        if (Build.VERSION.SDK_INT >= 29) {
+                            ContentValues values = new ContentValues();
+                            values.put(MediaStore.Downloads.DISPLAY_NAME, safe);
+                            values.put(MediaStore.Downloads.MIME_TYPE, mt);
+                            values.put(MediaStore.Downloads.IS_PENDING, 1);
+                            Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                            if (uri == null) return "";
+                            java.io.OutputStream os = getContentResolver().openOutputStream(uri);
+                            if (os == null) return "";
+                            os.write(data);
+                            os.close();
+                            values.clear();
+                            values.put(MediaStore.Downloads.IS_PENDING, 0);
+                            getContentResolver().update(uri, values, null, null);
+                            res = uri.toString();
+                        } else {
+                            File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                            if (!dir.exists()) dir.mkdirs();
+                            File out = new File(dir, safe);
+                            FileOutputStream fos = new FileOutputStream(out);
+                            fos.write(data);
+                            fos.close();
+                            try {
+                                android.media.MediaScannerConnection.scanFile(MainActivity.this,
+                                    new String[]{ out.getAbsolutePath() }, new String[]{ mt }, null);
+                            } catch (Exception ignore) {}
+                            res = out.getAbsolutePath();
+                        }
+                        runOnUiThread(new Runnable() {
+                            @Override public void run() {
+                                try {
+                                    android.widget.Toast.makeText(MainActivity.this,
+                                        "اتحفظ في التنزيلات: " + safe, android.widget.Toast.LENGTH_LONG).show();
+                                } catch (Exception ignore) {}
+                            }
+                        });
+                        return res;
+                    } catch (Exception e) {
+                        android.util.Log.e("Hawa", "saveFileToDownloads: " + e.getMessage());
+                        return "";
+                    }
+                }
+
                 /* حفظ APK في مجلد التنزيلات — المستخدم يثبّت يدوي */
                 @JavascriptInterface
                 public String saveApkToDownloads(final String fileName, final String base64Data) {
