@@ -5436,7 +5436,7 @@ function setSec(s, force) {
   $('#sobjP').hidden = s !== 'sobj';
   try { const cp = document.getElementById('convP'); if (cp) cp.hidden = s !== 'conv'; if (s === 'conv' && window.HawaConvRender) window.HawaConvRender(); } catch (_) {}
   try { const pp = $('#progressP'); if (pp) pp.hidden = s !== 'progress'; } catch (_) {}
-  try { const vpn = document.getElementById('videoP'); if (vpn) vpn.hidden = s !== 'video'; if (window.HawaVideo) HawaVideo.onSec(s); } catch (_) {}
+  try { const vpn = document.getElementById('videoP'); if (vpn) vpn.hidden = s !== 'video'; if (s === 'video') { try { sel(null); } catch (_) {} try { if (isPlacingTool()) cancelPlacing(); } catch (_) {} } if (window.HawaVideo) HawaVideo.onSec(s); } catch (_) {}
   $$('#secs [data-sec],#mSecs [data-sec]').forEach(b => b.classList.toggle('on', b.dataset.sec === s));
   try {
     document.querySelectorAll('#mBarSecs [data-m-sec]').forEach(b => {
@@ -14887,22 +14887,6 @@ if (_sUp) _sUp.onclick = () => { const fl = $('#fl'); if (fl) { fl.dataset.m = '
   if (eb) eb.onclick = () => codeToggleEnter('sobj');
   if (ok) ok.onclick = () => codeConfirmEnter('sobj');
 })();
-/* ===== تحويل موديل 3D: بيحمّل ملف التوجيهات الثابت (AUTO_3D_CONVERT.txt) ===== */
-async function downloadModel3DGuide() {
-  const file = 'AUTO_3D_CONVERT.txt';
-  let txt = '';
-  try { txt = await loadAutoCtx(file); } catch (_) {}
-  if (!txt) { tip('⚠ ملف التوجيهات مش موجود في مجلد المحرك'); return; }
-  dl(file, txt);
-  tip('✔ اتحمّل ملف التوجيهات — ارفعه للـ AI مع ملف الموديل (FBX / GLB)');
-}
-(function wireSobjModel3D() {
-  const b = document.getElementById('sModel3d');
-  if (b && !b._m3dBound) {
-    b._m3dBound = 1;
-    b.onclick = () => { downloadModel3DGuide().catch(e => { console.warn(e); tip('⚠ فشل التحميل'); }); };
-  }
-})();
 (function wireSobjDlAll() {
   const b = document.getElementById('sDlAll');
   if (b && !b._dlAllBound) {
@@ -17730,6 +17714,7 @@ function micNote() {
 
 const AI_FIRST_LINE_TEXT = '⚠ أول قاعدة: اصنع البرمجة بإبداعك الخاص، ولا تستخدم أي قالب أو كود من هذا الملف كنسخة جاهزة، لأن الملف ده توجيهات وأمثلة للشرح بس. ولأي شيء له علاقة بالشخصية أو بمجسم أو وحش: لازم تكون مفاصله ملتحمة بنفس أسلوب المحرك (مفاصل حقيقية من الهيكل الرسمي والقطع مربوطة بها، والحركة بتمشي معاها)، ومقاسات الهيكل من جدول RIG_MEASUREMENTS وليس تخمين.';
 const AI_SEARCH_RULE_TEXT = '⚠ قاعدة إلزامية ثانية — ابحث قبل ما تكتب: قبل ما تكتب أي كود، ابحث في كل ملفات التلقائي والمراجع الموجودة (الأنيميشنات، الشخصيات، الكاميرات، الأمثلة في fixed_scripts وofficial_character) عن الموجود فعلاً، واختار منه ما يناسب الطلب من حيث نوع الكاميرا (2D أو 3D) وحجم الشخصية وطريقة الحركة، وادمجه بإبداعك بدل ما تبني من الصفر. مثال: لعبة 2D بكاميرا 2D ← استخدم ملف أنيميشن لاعب مناسب لـ 2D ولنفس الكاميرا، ومتحوّلوش لـ 3D. الموجود مدعوم والمطلوب يكون متوافق معاه. لو الملفات المرجعية مش موجودة في سياقك، قول ده صراحة واطلبها قبل ما تخمّن.';
+const PHONE_AUTO_NOTE = '📱 تنبيه: هذا ملف التلقائي الخاص بالموبايل (PHONE). هو نفس ملف الكمبيوتر بالظبط (نفس القواعد + نفس معلومات البناء الحالية كاملة: الكائنات ومواضعها وأكواد كل الأقسام) لكن الجهاز هنا موبايل: أي زر أو تحكم أو تفاعل لازم يكون زر على الشاشة باللمس (game.touch.show + game.setKey / game.forcePlayerInput)، وممنوع الاعتماد على كيبورد أو ماوس أو hover أو كليك يمين. اقرأ قسم «طبقة موبايل» أسفل الملف.';
 const CORE_RULES_TEXT = `القواعد الإلزامية للشخصيات (من المحرك نفسه — بتتطبق على كل تلقائي):
 1) الشخصية الرسمية: official_character-hawa_player_original_sobj.js، والكود الكامل مرفق في آخر التلقائي. أي شخصية (لاعب، NPC، وحش) تتبني منه بالنسخ. ممنوع كتابة هيكل جسم من الصفر.
 2) المفاصل الرسمية: rArm=AR.sh، rForearm=AR.el، rWrist=AR.wr، rLeg=R.hip، rShin=R.knee، rFoot=R.ankle، وبنفس الشكل lArm / lForearm / lWrist / lLeg / lShin / lFoot، و spine / chest / pelvis / neck / head.
@@ -17823,7 +17808,8 @@ function autoText(extraCtx, secOverride) {
   const sm = o => `id=${o.id} name=${o.name} type=${o.type} pos=[${o.pos.map(v => +v.toFixed(2))}] rot=[${o.rot.map(v => +v.toFixed(1))}] scl=[${o.scl.map(v => +v.toFixed(2))}] color=${o.color}${o.hidden ? ' hidden' : ''}${o.scripts && o.scripts.length ? ' scripts=' + o.scripts.join(',') : ''}`;
   const mobile = !!(typeof MOB !== 'undefined' && MOB.on);
   const netMode = S.playNet === 'online' ? 'online' : (S.playNet === 'offline' ? 'offline' : 'unset');
-  let t = AI_FIRST_LINE_TEXT + '\n' + AI_SEARCH_RULE_TEXT + '\n\n' + `HAWA_AUTO\nsec=${names[sec] || sec}\nhud=touch-same-on-pc-and-phone\ndevice=unified\nplayNet=${netMode}\n${micNote()}\n${playerNote()}\n`;
+  const _phoneNow = (typeof isMobileDevice === 'function') ? isMobileDevice() : false;
+  let t = (_phoneNow ? PHONE_AUTO_NOTE + '\n\n' : '') + AI_FIRST_LINE_TEXT + '\n' + AI_SEARCH_RULE_TEXT + '\n\n' + `HAWA_AUTO\nsec=${names[sec] || sec}\nhud=touch-same-on-pc-and-phone\ndevice=unified\nplayNet=${netMode}\n${micNote()}\n${playerNote()}\n`;
   // v2.89.8: تسميات الملفات — hawa animion = حركة لكائن واحد، hawa scene = مشهد كامل
   t += `\n=== تسميات الملفات (hawa animion / hawa scene) ===\n- «hawa animion» (أو hawa animation) = ملف حركة خاص بكائن واحد: لازم target = اسم الكائن بالظبط + keys.\n- «hawa scene» = مشهد كامل (كائنات + حركة + وسائط)، مش حركة لكائن واحد.\n- بارامتر الحركة: type:"anim" لرفع الملف، و type:"object" لاختيار الكائن المربوط بيه.\n===\n`;
   // قفل القسم في أول السياق اللي بيتبعت للـ AI

@@ -1,0 +1,36 @@
+/* ============================================================
+   Hawa Engine — عزل وضع البناء عن وضع Hawa Video (v2.89.54)
+   المشكلة: أزرار/لوحات خاصة بكائن محدد في البناء كانت بتفضل ظاهرة في هوا فيديو.
+   الحل: لما body.hv-on (وضع الفيديو) كل أدوات البناء بتتخفي بأولوية عالية،
+   ولما مش في الفيديو بتتخفي أدوات الفيديو. بيشتغل على الكمبيوتر والموبايل.
+   ============================================================ */
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #gz,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #gzSpace,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #gDeselect,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #mDeselect,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #coordPanel,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #dropBlk,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #marqueeBox,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #halfViewBar,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #paramPanel,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #crosshair,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #modeChip,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #rail,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #side,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #mTouch,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #mJoy,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #mJump,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #mRun,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #mAct,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #mBuildHint,
+html body.hv-on.hv-on.hv-on.hv-on:not(.pure-play):not(.mob-live) #mbRailToggle {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+/* العكس: أدوات الفيديو ما تظهرش في البناء */
+html body:not(.hv-on) #hvTopBar,
+html body:not(.hv-on) #hvStage,
+html body:not(.hv-on) #videoP {
+  display: none !important;
+}

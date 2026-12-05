@@ -9,6 +9,8 @@ const WWW = path.join(ROOT, 'www');
 
 const SKIP_DIRS = new Set(['تحميل متطلبات الكامله', '__pycache__', 'electron', 'dist', 'dist-android', 'release', 'node_modules', 'android', 'android-build', 'native-android', 'android-icons', 'www', 'hawa_data', 'scripts', 'samples', 'vendor', '.git', '.github']);
 const SKIP_EXT = new Set(['.bat', '.sh', '.py', '.txt', '.gs', '.md']);
+/* ملفات التعليمات التلقائية (AUTO_*.txt / auto_*.txt) لازم تدخل الـ APK — المحرك بيعمل fetch ليها */
+const KEEP_TXT = /^auto[_-].*\.txt$/i;
 const SKIP_FILES = new Set(['package.json', 'package-lock.json', 'capacitor.config.json', 'main.js', 'preload-exit.js', 'run-dev.bat']);
 
 function copyDir(src, dst) {
@@ -20,8 +22,8 @@ function copyDir(src, dst) {
       if (SKIP_DIRS.has(name) && (src === ROOT || name === '__pycache__')) continue;
       copyDir(s, path.join(dst, name));
     } else {
-      if (src === ROOT && (SKIP_FILES.has(name) || SKIP_EXT.has(path.extname(name).toLowerCase()))) continue;
-      if (src !== ROOT && SKIP_EXT.has(path.extname(name).toLowerCase()) && name !== 'README.md') continue;
+      if (src === ROOT && (SKIP_FILES.has(name) || (SKIP_EXT.has(path.extname(name).toLowerCase()) && !KEEP_TXT.test(name)))) continue;
+      if (src !== ROOT && SKIP_EXT.has(path.extname(name).toLowerCase()) && name !== 'README.md' && !KEEP_TXT.test(name)) continue;
       fs.copyFileSync(s, path.join(dst, name));
     }
   }

@@ -3455,20 +3455,37 @@
       const animEntry = zipParts.find((p) => /\.hawa-anim\.json$/i.test(p[0]));
       zipParts.push(['README.txt', readme.replace(/^  - animation\.json.*$/m, '  - ' + (animEntry ? animEntry[0] : '(مفيش حركة)') + ' : ملف الحركة')]);
       const zipName = 'hawa-anim-' + safe + '.zip';
-      if (typeof JSZip === 'undefined') {
-        zipParts.forEach((p) => downloadText(p[1], p[0], { silent: true }));
-      } else {
+      const ensureZip = () => new Promise((res) => {
+        if (typeof JSZip !== 'undefined') return res(true);
+        try {
+          const sc = document.createElement('script'); sc.src = 'jszip.min.js';
+          sc.onload = () => res(typeof JSZip !== 'undefined'); sc.onerror = () => res(false);
+          document.head.appendChild(sc);
+        } catch (_) { res(false); }
+      });
+      const saveZipBlob = async (blob) => {
+        // موبايل (APK): الحفظ عبر HawaDeviceFS عشان <a download> مش بيشتغل في WebView
+        try {
+          if (window.HawaDeviceFS && typeof HawaDeviceFS.exportBlob === 'function' && (HawaDeviceFS.isAndroidApp ? HawaDeviceFS.isAndroidApp() : false)) {
+            const r = await HawaDeviceFS.exportBlob(blob, zipName, 'application/zip');
+            if (r && r.ok) return true;
+          }
+        } catch (e) { console.warn('exportBlob', e); }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = zipName;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        return true;
+      };
+      ensureZip().then((ok) => {
+        if (!ok) { zipParts.forEach((p) => downloadText(p[1], p[0], { silent: true })); return; }
         const zip = new JSZip();
         zipParts.forEach((p) => zip.file(p[0], p[1]));
-        zip.generateAsync({ type: 'blob' }).then((blob) => {
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url; a.download = zipName;
-          document.body.appendChild(a); a.click(); a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 4000);
+        return zip.generateAsync({ type: 'blob' }).then(saveZipBlob).then(() => {
           tip('🎞 اتصدّر ZIP: ' + zipName + ' (' + zipParts.length + ' ملفات)');
-        }).catch((err) => { console.warn('zip export', err); tip('⚠ فشل تصدير الـ ZIP'); });
-      }
+        });
+      }).catch((err) => { console.warn('zip export', err); tip('⚠ فشل تصدير الـ ZIP'); });
     } catch (ze) { console.warn('zip export', ze); }
     let shapeNote = '';
     try {
@@ -7184,6 +7201,7 @@
   function buildAutoText() {
     const L = [];
     const defsUsed = new Map();
+    if (isPhoneNow()) { L.push('📱 تنبيه: هذا ملف التلقائي الخاص بالموبايل (PHONE). نفس ملف الكمبيوتر بالظبط (نفس القواعد + معلومات المشهد والكائنات والأكواد الحالية) لكن أي زر أو تحكم أو تفاعل لازم يكون زر على الشاشة باللمس، وممنوع كيبورد/ماوس/hover.'); L.push(''); }
     L.push('هذا ملف توجيهات لـ Hawa Video. المطلوب منك: اكتب حركات / مؤثرات / مكونات بصيغة JSON صحيحة فقط.');
     L.push('');
     L.push('⚠ تحذير مهم جداً — شكل الرد (اقرأ بعناية):');
@@ -7631,6 +7649,13 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
         return;
       }
       const blob = new Blob([text], { type: (isJson ? 'application/json' : 'text/plain') + ';charset=utf-8' });
+      // APK/موبايل: <a download> مش بيشتغل في WebView — نحفظ عبر HawaDeviceFS
+      if (window.HawaDeviceFS && typeof HawaDeviceFS.exportBlob === 'function' && (HawaDeviceFS.isAndroidApp ? HawaDeviceFS.isAndroidApp() : false)) {
+        HawaDeviceFS.exportBlob(blob, String(fname || 'hawa-file.txt'), isJson ? 'application/json' : 'text/plain').then(r => {
+          if (r && r.cancelled) tip('تم إلغاء الحفظ'); else if (r && r.ok && !opt.silent) tip('✔ اتحفظ: ' + fname);
+        }).catch(() => { tip('⚠ فشل الحفظ على الجهاز'); });
+        return;
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url; a.download = fname;
@@ -7648,8 +7673,9 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
       + `<button type="button" class="hv-btn danger" data-a="delProj" data-id="${esc(p.id)}" title="حذف المشروع">🗑</button></div>`;
   }
   // اسم ملف التلقائي: اسم المشروع + الرقم (بدون الحروف الممنوعة في أسماء الملفات)
+  function isPhoneNow() { try { return document.body.classList.contains('is-mobile') || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ''); } catch (_) { return false; } }
   function autoFileName(name, n) {
-    return String(name || 'مشروع').replace(/[\\/:*?"<>|]+/g, '_').trim() + ' ' + n;
+    return String(name || 'مشروع').replace(/[\\/:*?"<>|]+/g, '_').trim() + (isPhoneNow() ? ' PHONE ' : ' ') + n;
   }
   function nextName() {
     let n = projects.length + 1;
