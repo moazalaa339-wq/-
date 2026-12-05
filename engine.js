@@ -17457,6 +17457,36 @@ function nextAutoExportName(baseFile) {
   return display + ' ' + n + '.txt';
 }
 
+/* v2.89.55: لو حفظ الملف على الجهاز فشل (موبايل) — نافذة تنسخ المحتوى كله للحافظة عشان يتلصق عند الـ AI مباشرة */
+function showAutoCopyFallback(name, text) {
+  try {
+    const old = document.getElementById('hawaCopyFb'); if (old) old.remove();
+    const ov = document.createElement('div');
+    ov.id = 'hawaCopyFb';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:16px';
+    ov.innerHTML = '<div style="background:#1a2233;color:#e8eef8;border-radius:14px;max-width:380px;width:100%;padding:16px;font-family:inherit;direction:rtl">'
+      + '<div style="font-weight:700;margin-bottom:8px">⚠ تعذر حفظ الملف على الجهاز</div>'
+      + '<div style="font-size:13px;opacity:.85;margin-bottom:12px;line-height:1.7">الملف «' + String(name).replace(/[<>&]/g, '') + '» جاهز. اضغط «نسخ» وبعدها الصقه عند الـ AI مباشرة.</div>'
+      + '<div style="display:flex;gap:8px"><button type="button" id="hawaCopyGo" style="flex:1;padding:12px;border-radius:10px;border:0;background:#2dd4bf;color:#06201c;font-weight:700">📋 نسخ كل المحتوى</button>'
+      + '<button type="button" id="hawaCopyX" style="padding:12px 16px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#e8eef8">إغلاق</button></div></div>';
+    document.body.appendChild(ov);
+    ov.querySelector('#hawaCopyX').onclick = () => ov.remove();
+    ov.querySelector('#hawaCopyGo').onclick = async () => {
+      let ok = false;
+      try { await navigator.clipboard.writeText(text); ok = true; } catch (_) {}
+      if (!ok) {
+        try {
+          const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+          document.body.appendChild(ta); ta.focus(); ta.select(); ok = document.execCommand('copy'); ta.remove();
+        } catch (_) {}
+      }
+      try { tip(ok ? '✔ اتنسخ — الصقه عند الـ AI' : '⚠ النسخ فشل'); } catch (_) {}
+      if (ok) ov.remove();
+    };
+  } catch (e) { try { tip('⚠ فشل الحفظ'); } catch (_) {} }
+}
+try { window.HawaAutoCopyFallback = showAutoCopyFallback; } catch (_) {}
+
 function dl(n, t, m) {
   const blob = new Blob([t], { type: (m || 'text/plain') + ';charset=utf-8' });
   const mime = (m || 'text/plain') + ((m && String(m).indexOf('charset') >= 0) ? '' : ';charset=utf-8');
@@ -17527,9 +17557,11 @@ function dl(n, t, m) {
         else if (r && r.ok && r.method === 'createDocument') tip('✔ اتحفظ على الجهاز: ' + name);
         else if (r && r.ok && r.method === 'exportsFolder') tip('✔ اتحفظ في Exports/' + name);
         else if (r && r.ok) tip('✔ ' + name);
+        else showAutoCopyFallback(name, typeof t === 'string' ? t : '');
       } catch (_) {}
     }).catch(e => {
       console.warn(e);
+      if (HawaDeviceFS.isAndroidApp && HawaDeviceFS.isAndroidApp()) { showAutoCopyFallback(name, typeof t === 'string' ? t : ''); return; }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a'); a.href = url; a.download = name; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 3000);

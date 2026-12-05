@@ -509,6 +509,8 @@
     fileName = fileName || 'hawa-export.bin';
     mime = mime || blob.type || 'application/octet-stream';
     var plugin = getHawaDir();
+    // v2.89.55: لو «إلغاء» رجع فورًا (<700ms) يبقى النافذة ما اتفتحتش فعلًا — نكمل بالبدائل بدل ما نعتبره إلغاء من المستخدم
+    var t0 = Date.now(), fastCancel = false, isAnd = isAndroidApp();
 
     // 0) v2.89.46: حفظ على دفعات + تأكيد الحجم الفعلي (بدل إرسال الملف كله مرة واحدة)
     if (plugin && typeof plugin.docBegin === 'function' && typeof plugin.docWrite === 'function' && typeof plugin.docEnd === 'function') {
@@ -533,7 +535,7 @@
         return { ok: true, method: 'createDocument', uri: (en && en.uri) || null, fileName: fileName, size: blob.size };
       } catch (e) {
         var m0 = String((e && (e.message || e.errorMessage)) || e || '');
-        if (/cancel/i.test(m0)) return { ok: false, cancelled: true };
+        if (/cancel/i.test(m0)) { if (isAnd && (Date.now() - t0) < 700) { fastCancel = true; } else return { ok: false, cancelled: true }; }
         console.warn('chunked export', e);
         if (began) throw new Error(m0 || 'فشل حفظ الملف');
         // الـ APK القديم/النافذة ما فتحتش → نكمل بالطرق التانية
@@ -541,7 +543,7 @@
     }
 
     // 1) أندرويد أصلي: نافذة حفظ الملف
-    if (plugin && typeof plugin.createDocument === 'function') {
+    if (plugin && typeof plugin.createDocument === 'function' && !fastCancel) {
       try {
         var b64 = await blobToBase64(blob);
         var r = await plugin.createDocument({ fileName: fileName, mime: mime, data: b64 });
@@ -551,6 +553,7 @@
       } catch (e) {
         var msg = String((e && (e.message || e.errorMessage)) || e || '');
         if (!/cancel/i.test(msg)) console.warn('createDocument', e);
+        else if (isAnd && (Date.now() - t0) < 700) { fastCancel = true; }
         else return { ok: false, cancelled: true };
       }
     }
@@ -596,7 +599,8 @@
       console.warn('exports folder', e);
     }
 
-    // 4) fallback: رابط تنزيل
+    // 4) fallback: رابط تنزيل — في WebView بتاع الـ APK مش بيحفظ حاجة، فمنقولش «تمام» كذبًا
+    if (isAnd) return { ok: false, failed: true, fastCancel: fastCancel };
     try {
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');

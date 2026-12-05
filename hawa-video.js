@@ -3469,8 +3469,10 @@
           if (window.HawaDeviceFS && typeof HawaDeviceFS.exportBlob === 'function' && (HawaDeviceFS.isAndroidApp ? HawaDeviceFS.isAndroidApp() : false)) {
             const r = await HawaDeviceFS.exportBlob(blob, zipName, 'application/zip');
             if (r && r.ok) return true;
+            if (r && r.cancelled) { tip('تم إلغاء الحفظ'); return false; }
+            tip('⚠ تعذر حفظ الـ ZIP على الجهاز'); return false;
           }
-        } catch (e) { console.warn('exportBlob', e); }
+        } catch (e) { console.warn('exportBlob', e); tip('⚠ تعذر حفظ الـ ZIP على الجهاز'); return false; }
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url; a.download = zipName;
@@ -3482,8 +3484,8 @@
         if (!ok) { zipParts.forEach((p) => downloadText(p[1], p[0], { silent: true })); return; }
         const zip = new JSZip();
         zipParts.forEach((p) => zip.file(p[0], p[1]));
-        return zip.generateAsync({ type: 'blob' }).then(saveZipBlob).then(() => {
-          tip('🎞 اتصدّر ZIP: ' + zipName + ' (' + zipParts.length + ' ملفات)');
+        return zip.generateAsync({ type: 'blob' }).then(saveZipBlob).then((saved) => {
+          if (saved) tip('🎞 اتصدّر ZIP: ' + zipName + ' (' + zipParts.length + ' ملفات)');
         });
       }).catch((err) => { console.warn('zip export', err); tip('⚠ فشل تصدير الـ ZIP'); });
     } catch (ze) { console.warn('zip export', ze); }
@@ -7652,8 +7654,8 @@ L.push('- للأجزاء الموجودة استخدم أسماءها بالظب
       // APK/موبايل: <a download> مش بيشتغل في WebView — نحفظ عبر HawaDeviceFS
       if (window.HawaDeviceFS && typeof HawaDeviceFS.exportBlob === 'function' && (HawaDeviceFS.isAndroidApp ? HawaDeviceFS.isAndroidApp() : false)) {
         HawaDeviceFS.exportBlob(blob, String(fname || 'hawa-file.txt'), isJson ? 'application/json' : 'text/plain').then(r => {
-          if (r && r.cancelled) tip('تم إلغاء الحفظ'); else if (r && r.ok && !opt.silent) tip('✔ اتحفظ: ' + fname);
-        }).catch(() => { tip('⚠ فشل الحفظ على الجهاز'); });
+          if (r && r.cancelled) tip('تم إلغاء الحفظ'); else if (r && r.ok) { if (!opt.silent) tip('✔ اتحفظ: ' + fname); } else if (window.HawaAutoCopyFallback) window.HawaAutoCopyFallback(fname, String(text == null ? '' : text)); else tip('⚠ فشل الحفظ على الجهاز');
+        }).catch(() => { try { window.HawaAutoCopyFallback ? window.HawaAutoCopyFallback(fname, String(text == null ? '' : text)) : tip('⚠ فشل الحفظ على الجهاز'); } catch (_) {} });
         return;
       }
       const url = URL.createObjectURL(blob);
