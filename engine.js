@@ -17533,7 +17533,9 @@ function dl(n, t, m) {
   } catch (_) {}
 
   // 2) File System Access API — الاسم الافتراضي ظاهر وقابل للتغيير
-  if (typeof window.showSaveFilePicker === 'function') {
+  // v2.89.56: في الـ APK showSaveFilePicker بيرجع «إلغاء» فورًا (AbortError) فمنتخطاه ونروح لحفظ الجهاز مباشرة (زي هوا فيديو)
+  const _inApk = !!(window.HawaDeviceFS && typeof HawaDeviceFS.isAndroidApp === 'function' && HawaDeviceFS.isAndroidApp());
+  if (!_inApk && typeof window.showSaveFilePicker === 'function') {
     (async () => {
       try {
         const handle = await window.showSaveFilePicker({
