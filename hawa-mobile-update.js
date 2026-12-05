@@ -20,7 +20,8 @@
     received: 0,
     total: 0,
     localPath: '',
-    message: ''
+    message: '',
+    notes: ''
   };
   var xhr = null;
   var currentVersion = '';
@@ -53,6 +54,7 @@
       'font:14px/1.6 Cairo,Tahoma,Arial,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.6);display:none}' +
       '#hawaMobUpd .hmu-msg{font-weight:800;margin-bottom:4px}' +
       '#hawaMobUpd .hmu-sub{font-size:12px;color:#a199ae;font-weight:600}' +
+      '#hawaMobUpd .hmu-notes{font-size:13px;line-height:1.7;margin:8px 0 2px;padding:8px 10px;background:rgba(255,190,61,.08);border:1px solid rgba(255,190,61,.25);border-radius:9px;white-space:pre-wrap;max-height:30vh;overflow:auto;display:none}' +
       '#hawaMobUpd .hmu-bar{height:8px;background:rgba(255,214,150,.12);border-radius:6px;overflow:hidden;margin:10px 0 6px;display:none}' +
       '#hawaMobUpd .hmu-bar > i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffbe3d,#ff9d1c);transition:width .2s}' +
       '#hawaMobUpd .hmu-btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}' +
@@ -73,7 +75,7 @@
 
     box = document.createElement('div');
     box.id = 'hawaMobUpd';
-    box.innerHTML = '<div class="hmu-msg"></div><div class="hmu-sub"></div><div class="hmu-bar"><i></i></div><div class="hmu-btns"></div>';
+    box.innerHTML = '<div class="hmu-msg"></div><div class="hmu-sub"></div><div class="hmu-notes"></div><div class="hmu-bar"><i></i></div><div class="hmu-btns"></div>';
     document.body.appendChild(box);
 
     mainBtn = document.createElement('button');
@@ -91,6 +93,10 @@
     var bar = box.querySelector('.hmu-bar');
     var fill = bar.querySelector('i');
     var btns = box.querySelector('.hmu-btns');
+    var notesEl = box.querySelector('.hmu-notes');
+    var showNotes = (state.phase === 'available' || state.phase === 'downloading' || state.phase === 'ready') && state.notes;
+    notesEl.style.display = showNotes ? 'block' : 'none';
+    notesEl.textContent = showNotes ? ('✨ الجديد في هذا التحديث:\n' + state.notes) : '';
     btns.innerHTML = '';
     bar.style.display = 'none';
     fill.style.width = '0%';
@@ -125,20 +131,25 @@
       cancel.onclick = cancelDownload;
       btns.appendChild(cancel);
     } else if (state.phase === 'ready') {
-      mainBtn.textContent = '✅ التحديث اتنزّل — جاهز للتثبيت اليدوي';
+      mainBtn.textContent = '✅ التحديث نزل — اضغط لتثبيته';
       mainBtn.classList.add('hu-new');
       box.style.display = 'block';
-      msg.textContent = 'اكتمل تنزيل v' + state.version;
-      sub.textContent = state.message || 'الملف في مجلد التنزيلات — افتحه وثبّته بنفسك.';
+      msg.textContent = '✅ اكتمل تنزيل التحديث v' + state.version;
+      sub.textContent = state.message || 'الملف اتحفظ في التنزيلات، وجالك إشعار من النظام. اضغط «تثبيت الآن».';
       var openBtn = document.createElement('button');
       openBtn.className = 'primary';
-      openBtn.textContent = 'حفظ / فتح الملف';
+      openBtn.textContent = 'تثبيت الآن';
       openBtn.onclick = function () { saveOrOpenApk(); };
+      var folderBtn = document.createElement('button');
+      folderBtn.className = 'sec';
+      folderBtn.textContent = 'فتح التنزيلات';
+      folderBtn.onclick = function () { openDownloadsFolder(); };
       var later2 = document.createElement('button');
       later2.className = 'sec';
-      later2.textContent = 'تمام';
+      later2.textContent = 'لاحقاً';
       later2.onclick = function () { box.style.display = 'none'; };
       btns.appendChild(openBtn);
+      btns.appendChild(folderBtn);
       btns.appendChild(later2);
     } else if (state.phase === 'checking') {
       mainBtn.textContent = 'جاري الفحص…';
@@ -173,6 +184,17 @@
     check(true);
   }
 
+  /* ملاحظات الإصدار من GitHub Release (النص اللي كتبته في الكنترولر) */
+  function cleanNotes(b) {
+    b = String(b || '').replace(/\r/g, '').trim();
+    if (!b || /^Hawa Engine v?\d+\.\d+\.\d+\s*$/i.test(b)) return '';
+    return b.length > 1200 ? b.slice(0, 1200) + '…' : b;
+  }
+  function H() { return window.HawaNative || window.HawaAndroid || null; }
+  function openDownloadsFolder() {
+    try { var h = H(); if (h && h.openDownloads) h.openDownloads(); } catch (_) {}
+  }
+
   function loadConfig() {
     return fetch('update-config.json?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -180,7 +202,7 @@
   }
 
   function check(manual) {
-    if (state.phase === 'downloading') return;
+    if (state.phase === 'downloading' || state.phase === 'ready') return;
     state.phase = 'checking';
     state.message = '';
     render();
@@ -197,6 +219,7 @@
         headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'HawaEngine-Mobile' },
         cache: 'no-store'
       }).then(function (r) {
+        if (r.status === 404) return null;   /* لسه مفيش ريليس */
         if (!r.ok) throw new Error('GitHub ' + r.status);
         return r.json();
       }).then(function (rel) {
@@ -213,11 +236,11 @@
           state.phase = manual ? 'idle' : 'idle';
           if (manual) {
             state.phase = 'error';
-            state.message = 'أنت على أحدث إصدار' + (currentVersion ? ' (v' + currentVersion + ')' : '');
+            state.message = 'لا يوجد تحديثات حالياً' + (currentVersion ? ' (v' + currentVersion + ')' : '');
             // treat as not-available friendly
             state.phase = 'idle';
             box.style.display = 'block';
-            box.querySelector('.hmu-msg').textContent = 'أنت على أحدث إصدار' + (currentVersion ? ' (v' + currentVersion + ')' : '');
+            box.querySelector('.hmu-msg').textContent = 'لا يوجد تحديثات حالياً' + (currentVersion ? ' (v' + currentVersion + ')' : '');
             box.querySelector('.hmu-sub').textContent = '';
             box.querySelector('.hmu-btns').innerHTML = '';
             var b = document.createElement('button');
@@ -238,6 +261,7 @@
         }
         state.phase = 'available';
         state.version = tag;
+        state.notes = cleanNotes(rel && rel.body);
         state.url = apk.browser_download_url;
         state.total = apk.size || 0;
         render();
@@ -251,6 +275,7 @@
 
   function startDownload() {
     if (!state.url || state.phase === 'downloading') return;
+    try { var hn = H(); if (hn && hn.requestNotifPermission) hn.requestNotifPermission(); } catch (_) {}
     cancelDownload(true);
     state.phase = 'downloading';
     state.percent = 0;
@@ -331,7 +356,11 @@
       state.localPath = path || '';
       state.phase = 'ready';
       state.message = msg || ('تم الحفظ: ' + name + ' — افتح مجلد التنزيلات وثبّت الملف بنفسك.');
-      try { localStorage.setItem('hawa_pending_apk_ver', state.version); } catch (_) {}
+      try {
+        localStorage.setItem('hawa_pending_apk_ver', state.version);
+        localStorage.setItem('hawa_pending_apk_path', state.localPath || '');
+        localStorage.setItem('hawa_pending_apk_notes', state.notes || '');
+      } catch (_) {}
       render();
     }
 
@@ -415,26 +444,15 @@
   }
 
   function saveOrOpenApk() {
-    if (state._blob) {
-      saveBlobAndReady(state._blob);
-      return;
+    /* 1) لو الملف اتحفظ قبل كده: افتح المثبّت عليه مباشرة (من غير ما نحفظ نسخة جديدة) */
+    var h = H();
+    if (state.localPath && h && typeof h.installApk === 'function') {
+      try { h.installApk(state.localPath); return; } catch (_) {}
     }
-    if (state.localPath) {
-      try {
-        if (window.HawaAndroid && window.HawaAndroid.openDownloads) {
-          window.HawaAndroid.openDownloads();
-          return;
-        }
-      } catch (_) {}
-      try {
-        var Cap = window.Capacitor;
-        if (Cap && Cap.Plugins && Cap.Plugins.App && Cap.Plugins.App.openUrl) {
-          Cap.Plugins.App.openUrl({ url: state.localPath });
-          return;
-        }
-      } catch (_) {}
-      try { window.open(state.localPath, '_system'); } catch (_) {}
-    }
+    /* 2) لسه ماتحفظش: احفظه (ويظهر إشعار النظام) */
+    if (state._blob) { saveBlobAndReady(state._blob); return; }
+    /* 3) مفيش حاجة تثبّتها: افتح مجلد التنزيلات */
+    openDownloadsFolder();
   }
 
   // تثبيت تلقائي متعطل عمداً — المستخدم يثبّت من التنزيلات
@@ -443,11 +461,26 @@
   // منع الحلقة: لو حاولنا تثبيت نفس الإصدار من دقايق وما اتغيرش، ما نعرضش ready تلقائي
   function guardLoop() {
     try {
-      var last = localStorage.getItem('hawa_last_install_attempt') || '';
-      var parts = last.split('|');
-      if (parts[0] && parts[0] === (currentVersion || '')) {
-        /* تم التثبيت بنجاح لنفس الرقم */
+      var pv = localStorage.getItem('hawa_pending_apk_ver') || '';
+      var cur = parseVer(currentVersion || window.HAWA_VERSION);
+      var nxt = parseVer(pv);
+      if (!pv || !cur || !nxt || !isNewer(nxt, cur)) {
+        /* اتثبّت (أو مفيش حاجة معلّقة) */
         localStorage.removeItem('hawa_pending_apk_ver');
+        localStorage.removeItem('hawa_pending_apk_path');
+        localStorage.removeItem('hawa_pending_apk_notes');
+        return;
+      }
+      /* فيه تحديث نازل من قبل وماتثبتش: نفضل نعرضه ومنزّلوش تاني */
+      var path = localStorage.getItem('hawa_pending_apk_path') || '';
+      var h = H();
+      if (path && h && typeof h.apkExists === 'function' && h.apkExists(path)) {
+        state.phase = 'ready';
+        state.version = pv;
+        state.localPath = path;
+        state.notes = localStorage.getItem('hawa_pending_apk_notes') || '';
+        state.message = 'الملف نازل عندك من قبل — اضغط «تثبيت الآن».';
+        render();
       }
     } catch (_) {}
   }

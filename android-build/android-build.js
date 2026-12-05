@@ -141,6 +141,7 @@ for (const perm of [
   'android.permission.CHANGE_NETWORK_STATE',
   'android.permission.CAMERA',
   'android.permission.REQUEST_INSTALL_PACKAGES',
+      'android.permission.POST_NOTIFICATIONS',
       'android.permission.READ_EXTERNAL_STORAGE',
       'android.permission.WRITE_EXTERNAL_STORAGE'
 ]) {
@@ -202,6 +203,7 @@ run('npx', ['cap', 'sync', 'android']);
       'android.permission.CHANGE_NETWORK_STATE',
       'android.permission.CAMERA',
       'android.permission.REQUEST_INSTALL_PACKAGES',
+      'android.permission.POST_NOTIFICATIONS',
       'android.permission.READ_EXTERNAL_STORAGE',
       'android.permission.WRITE_EXTERNAL_STORAGE'
     ]) {

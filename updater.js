@@ -15,12 +15,38 @@ let status = {
   transferred: 0,
   total: 0,
   message: '',
+  notes: '',
   manual: false
 };
 let listeners = new Set();
 let inited = false;
 let downloading = false;
 let cancelRequested = false;
+
+/* ملاحظات الإصدار من GitHub (info.releaseNotes: نص أو مصفوفة) → نص عادي */
+function notesText(info) {
+  try {
+    let n = info && info.releaseNotes;
+    if (Array.isArray(n)) n = n.map((x) => (x && x.note) || '').join('\n\n');
+    n = String(n || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|li|h\d)>/gi, '\n').replace(/<li>/gi, '• ').replace(/<[^>]+>/g, '');
+    n = n.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    n = n.replace(/\n{3,}/g, '\n\n').trim();
+    if (/^Hawa Engine v?\d+\.\d+\.\d+$/i.test(n)) return '';
+    return n.length > 1200 ? n.slice(0, 1200) + '…' : n;
+  } catch (_) { return ''; }
+}
+
+/* مفيش ريليس/ملف تحديث على GitHub = مش خطأ، يعني «لا يوجد تحديثات حالياً» */
+function isNoRelease(msg) {
+  return !status.version && /\b404\b|no published versions|unable to find latest|cannot find latest|latest(-mac|-linux)?\.yml|not found/i.test(String(msg || ''));
+}
+function setErr(msg, extra) {
+  if (isNoRelease(msg)) {
+    setStatus(Object.assign({ state: 'not-available', version: '', message: '', percent: 0, transferred: 0, total: 0 }, extra || {}));
+  } else {
+    setStatus(Object.assign({ state: 'error', message: msg }, extra || {}));
+  }
+}
 
 function broadcast() {
   const snap = Object.assign({}, status);
@@ -79,6 +105,7 @@ function wireEvents(au) {
     setStatus({
       state: 'available',
       version: String(ver),
+      notes: notesText(info),
       message: '',
       percent: 0,
       transferred: 0,
@@ -118,6 +145,7 @@ function wireEvents(au) {
     setStatus({
       state: 'downloaded',
       version: String(ver),
+      notes: notesText(info) || status.notes || '',
       percent: 100,
       message: ''
     });
@@ -138,11 +166,7 @@ function wireEvents(au) {
       });
       return;
     }
-    setStatus({
-      state: 'error',
-      message: msg,
-      percent: 0
-    });
+    setErr(msg, { percent: 0 });
   });
 }
 
@@ -171,10 +195,10 @@ function init() {
   try {
     status.manual = false;
     au.checkForUpdates().catch((e) => {
-      setStatus({ state: 'error', message: (e && e.message) || String(e), manual: false });
+      setErr((e && e.message) || String(e), { manual: false });
     });
   } catch (e) {
-    setStatus({ state: 'error', message: (e && e.message) || String(e), manual: false });
+    setErr((e && e.message) || String(e), { manual: false });
   }
 }
 
@@ -202,11 +226,7 @@ async function check(manual) {
     setStatus({ state: 'checking', message: '', percent: 0, transferred: 0, total: 0, manual: !!manual });
     await au.checkForUpdates();
   } catch (e) {
-    setStatus({
-      state: 'error',
-      message: (e && e.message) || String(e),
-      manual: !!manual
-    });
+    setErr((e && e.message) || String(e), { manual: !!manual });
   }
   return status;
 }

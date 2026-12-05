@@ -54,6 +54,9 @@
   var barWrap = box.querySelector('.hu-bar');
   var barFill = barWrap.querySelector('i');
   var btnsEl = box.querySelector('.hu-btns');
+  var notesEl = document.createElement('div');
+  notesEl.style.cssText = 'display:none;font-size:13px;line-height:1.7;margin:8px 0 2px;padding:8px 10px;background:rgba(255,190,61,.08);border:1px solid rgba(255,190,61,.25);border-radius:9px;white-space:pre-wrap;max-height:30vh;overflow:auto';
+  box.insertBefore(notesEl, barWrap);
   var dismissedVersion = '';
   var currentVersion = '';
   var lastState = '';
@@ -111,6 +114,8 @@
     msgEl.textContent = '';
     subEl.textContent = '';
     btnsEl.innerHTML = '';
+    notesEl.style.display = (s.notes && (s.state === 'available' || s.state === 'downloading' || s.state === 'downloaded')) ? 'block' : 'none';
+    notesEl.textContent = s.notes ? ('✨ الجديد في هذا التحديث:\n' + s.notes) : '';
     barWrap.style.display = 'none';
     barFill.style.width = '0%';
 
@@ -156,7 +161,7 @@
       case 'not-available':
         if (s.manual) {
           show = true;
-          msgEl.textContent = 'أنت على أحدث إصدار (v' + (s.currentVersion || currentVersion) + ').';
+          msgEl.textContent = 'لا يوجد تحديثات حالياً (v' + (s.currentVersion || currentVersion) + ').';
           btnsEl.appendChild(button('تمام', hide, 'hu-sec'));
         }
         break;

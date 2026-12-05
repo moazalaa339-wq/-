@@ -3822,6 +3822,12 @@
   var _rotGuardUntil = 0;
   (function () { const g = () => { _rotGuardUntil = Date.now() + 700; }; window.addEventListener('orientationchange', g); window.addEventListener('resize', g); })();
   function onDown(e) {
+    const _before = st.drag;
+    onDown0(e);
+    /* v2.89.50: كل سحب بيفتكر الصباع اللي بدأه، عشان صباع الجويستيك ما يحركش/يوقفش لف الكاميرا */
+    if (st.drag && st.drag !== _before && st.drag.pid == null) st.drag.pid = e.pointerId;
+  }
+  function onDown0(e) {
     if (!cur || !stage) return;
     if (e.pointerType === 'touch' && Date.now() < _rotGuardUntil) return;
     const cv = $('#hvCv');
@@ -4068,6 +4074,7 @@
   function onMove(e) {
     const d = st.drag;
     if (!d || !stage || !cur) return;
+    if (d.pid != null && e.pointerId != null && e.pointerId !== d.pid) return;
     if (d.type === 'gz' || d.type === 'xf') e = dragProxy(e, d);
     if (d.type === 'flylook') {
       st.flyYaw = d.yaw - (e.clientX - d.x) * .005;
@@ -4209,6 +4216,7 @@
   function onUp(e) {
     const d = st.drag;
     if (!d || (d.type !== 'marq' && d.type !== 'xf' && d.type !== 'orb' && d.type !== 'gz')) return;
+    if (d.pid != null && e.pointerId != null && e.pointerId !== d.pid) return;
     st.drag = null;
     if (d.lockReq) { st.dragLockOnly = false; try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) {} }
     if (d.type === 'gz' && stage) { gzPaint(stage.gzActive, ''); stage.gzActive = null; }

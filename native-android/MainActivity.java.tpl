@@ -189,6 +189,7 @@ public class MainActivity extends BridgeActivity {
                             values.clear();
                             values.put(MediaStore.Downloads.IS_PENDING, 0);
                             getContentResolver().update(uri, values, null, null);
+                            postApkNotification(uri.toString(), safeName);
                             return uri.toString();
                         } else {
                             File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
@@ -205,12 +206,44 @@ public class MainActivity extends BridgeActivity {
                                     null
                                 );
                             } catch (Exception ignore) {}
+                            postApkNotification(out.getAbsolutePath(), safeName);
                             return out.getAbsolutePath();
                         }
                     } catch (Exception e) {
                         android.util.Log.e("Hawa", "saveApkToDownloads: " + e.getMessage());
                         return "";
                     }
+                }
+
+                /* v2.89.50: إذن الإشعارات (أندرويد 13+) — بيتطلب قبل التنزيل */
+                @JavascriptInterface
+                public void requestNotifPermission() {
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            try {
+                                if (Build.VERSION.SDK_INT >= 33 &&
+                                    checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                    requestPermissions(new String[]{ "android.permission.POST_NOTIFICATIONS" }, 7701);
+                                }
+                            } catch (Exception ignore) {}
+                        }
+                    });
+                }
+
+                /* v2.89.50: بيرجع true لو الملف لسه موجود (عشان الواجهة تعرض «الملف نازل» حتى بعد قفل التطبيق) */
+                @JavascriptInterface
+                public boolean apkExists(String pathOrUri) {
+                    try {
+                        if (pathOrUri == null || pathOrUri.length() == 0) return false;
+                        String s = pathOrUri.trim();
+                        if (s.startsWith("content://")) {
+                            java.io.InputStream in = getContentResolver().openInputStream(Uri.parse(s));
+                            if (in == null) return false;
+                            in.close();
+                            return true;
+                        }
+                        return new File(s).exists();
+                    } catch (Exception e) { return false; }
                 }
 
                 @JavascriptInterface
@@ -265,6 +298,45 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+
+    /* v2.89.50: إشعار نظام «تم تنزيل التحديث» — الضغط عليه يفتح مثبّت الـ APK مباشرة */
+    private void postApkNotification(String uriStr, String name) {
+        try {
+            Uri uri;
+            if (uriStr.startsWith("content://") || uriStr.startsWith("file://")) uri = Uri.parse(uriStr);
+            else {
+                File f = new File(uriStr);
+                try { uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", f); }
+                catch (Exception e1) { uri = Uri.fromFile(f); }
+            }
+            Intent open = new Intent(Intent.ACTION_VIEW);
+            open.setDataAndType(uri, "application/vnd.android.package-archive");
+            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            int fl = android.app.PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) fl |= android.app.PendingIntent.FLAG_IMMUTABLE;
+            android.app.PendingIntent pi = android.app.PendingIntent.getActivity(this, 7702, open, fl);
+
+            android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            final String CH = "hawa_update";
+            android.app.Notification.Builder b;
+            if (Build.VERSION.SDK_INT >= 26) {
+                android.app.NotificationChannel ch = new android.app.NotificationChannel(CH, "تحديثات Hawa Engine", android.app.NotificationManager.IMPORTANCE_HIGH);
+                nm.createNotificationChannel(ch);
+                b = new android.app.Notification.Builder(this, CH);
+            } else {
+                b = new android.app.Notification.Builder(this);
+            }
+            b.setSmallIcon(android.R.drawable.stat_sys_download_done)
+             .setContentTitle("تم تنزيل تحديث Hawa Engine")
+             .setContentText("اضغط هنا لتثبيت التحديث (" + name + ")")
+             .setContentIntent(pi)
+             .setAutoCancel(true);
+            nm.notify(7703, b.build());
+        } catch (Exception e) {
+            android.util.Log.e("Hawa", "postApkNotification: " + e.getMessage());
+        }
+    }
 
     @Override
     public void onResume() {
