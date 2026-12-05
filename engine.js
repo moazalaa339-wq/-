@@ -27331,6 +27331,14 @@ function syncTestBtnUI() {
 
 function showTestChoice() {
   if (S.mode === 'play') { playStop(); return; }
+  // v2.89.56: على الموبايل مفيش اختبار نصفي — الاختبار العادي مباشرة (ولو التقدم مفعّل بتظهر نافذة رفع التقدم ثم «ابدأ الاختبار»)
+  try {
+    if ((document.body && document.body.classList.contains('is-mobile')) || (typeof MOB !== 'undefined' && MOB && MOB.on)) {
+      hideTestChoice();
+      showTestProgressGate({ withBuild: false });
+      return;
+    }
+  } catch (_) {}
   const el = document.getElementById('testChoice');
   if (!el) { playStartFX(); return; }
   el.hidden = false; el.removeAttribute('hidden'); el.style.display = 'flex';

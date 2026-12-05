@@ -350,3 +350,17 @@ html body.is-mobile.hv-on.hv-open:not(.sheet-dock) #dock{transform:translateX(-1
 html body.is-mobile.hv-on.hv-open.sheet-dock #dock{transform:none!important;height:auto!important;max-height:none!important;visibility:visible!important;opacity:1!important}
 html body.is-mobile.hv-on.hv-open #videoP{max-height:none!important;height:100%!important;border-radius:0 16px 16px 0!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 html body.is-mobile.hv-on.hv-open.sheet-dock #mbVidClose{top:52px!important;bottom:auto!important;right:auto!important;left:calc(min(62vw,330px) - 48px)!important}
+
+
+/* v2.89.56: كروت الملفات (برمجة / كائنات برمجية / تقدم) على الموبايل — بره الكارت بس زر الحالة/الوضع وزر القلم،
+   والباقي (بارامترات/حذف/تحميل/الحالة) من قائمة الكارت لما تضغط عليه. 3 كروت في الصف. */
+body.is-mobile #pList,body.is-mobile #sList,body.is-mobile #prList{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important}
+body.is-mobile #pList .pcard .pc-act-par,
+body.is-mobile #pList .pcard .pc-act-del,
+body.is-mobile #pList .pcard .pc-act-link,
+body.is-mobile #sList .pcard .pc-act-par,
+body.is-mobile #sList .pcard .pc-act-del,
+body.is-mobile #sList .pcard .pc-act-link,
+body.is-mobile #prList .pcard .pc-act-par,
+body.is-mobile #prList .pcard .pc-act-del,
+body.is-mobile #prList .pcard .pc-act-link{display:none!important}
