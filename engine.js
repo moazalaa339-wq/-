@@ -12776,6 +12776,13 @@ const HawaProgress = {
             return;
           }
           if (!gid) {
+            // v2.89.56: على الموبايل مش محتاجين معرّف مكتبة — بنكتب مباشرة في فولدر اللعبة
+            try {
+              if (typeof isMobileDevice === 'function' && isMobileDevice() && hawaMobileLibTarget()) {
+                doSaveMobileSaf().then(finishOk).catch(function (e) { finishErr(String(e && e.message || e || 'فشل حفظ التقدم')); });
+                return;
+              }
+            } catch (_) {}
             finishErr('تعذر تحديد اللعبة في المكتبة — ارجع لقائمة ألعابي وافتح اللعبة تاني');
             return;
           }
@@ -12897,6 +12904,7 @@ const HawaProgress = {
 
 async function downloadProgressAuto() {
   try {
+    try { tip('⏳ جاري تجهيز ملف التلقائي…'); } catch (_) {}
     try { if (typeof MOB !== 'undefined' && MOB.detect) MOB.detect(); } catch (_) {}
     const prevSec = S.section;
     S.section = 'progress';
@@ -17709,15 +17717,16 @@ const _autoCtxCache = {};
 async function loadAutoCtx(file) {
   if (!file) return '';
   if (_autoCtxCache[file]) return _autoCtxCache[file];
+  /* v2.89.56: مهلة 4 ثواني — على الموبايل fetch لملف مش موجود/متعلّق كان بيوقّف زرار «تلقائي» بالكامل من غير أي رسالة */
   try {
-    const r = await fetch(file, { cache: 'no-store' });
-    if (r && r.ok) {
-      const txt = await r.text();
-      _autoCtxCache[file] = txt || '';
-      return _autoCtxCache[file];
-    }
+    const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = new Promise(res => setTimeout(() => { try { if (ctl) ctl.abort(); } catch (_) {} res(null); }, 4000));
+    const req = fetch(file, ctl ? { cache: 'no-store', signal: ctl.signal } : { cache: 'no-store' })
+      .then(r => (r && r.ok) ? r.text() : null)
+      .catch(() => null);
+    const txt = await Promise.race([req, timer]);
+    if (txt) { _autoCtxCache[file] = txt; return txt; }
   } catch (e) { console.warn('auto ctx', file, e); }
-  _autoCtxCache[file] = '';
   return '';
 }
 
@@ -18051,6 +18060,7 @@ function coordBlock() {
 (function bindAuto() {
   const run = async (forceSec) => {
     try {
+      try { tip('⏳ جاري تجهيز ملف التلقائي…'); } catch (_) {}
       // تأكد من كشف الموبايل قبل اختيار ملف التلقائي
       try { if (typeof MOB !== 'undefined' && MOB.detect) MOB.detect(); } catch (_) {}
       if (forceSec && forceSec !== 'vr') S.section = forceSec;

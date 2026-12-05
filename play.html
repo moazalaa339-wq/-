@@ -157,7 +157,7 @@ body.hawa-play-ready #hawaBootLoad{opacity:0;pointer-events:none;transition:opac
           };
           window.addEventListener('message', onMsg);
           window.parent.postMessage({ t:'hawa_save_progress', payload:{ id:id, name:name, data:data, auto:!!auto } }, '*');
-          setTimeout(function(){ window.removeEventListener('message', onMsg); resolve({ok:false}); }, 4000);
+          setTimeout(function(){ window.removeEventListener('message', onMsg); resolve({ok:false}); }, 15000);
           return;
         }
       } catch(e){}
